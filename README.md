@@ -55,9 +55,15 @@ delay, switch them off, delete them or pause everything for an hour.
 
 Until it is published in a store, load it unpacked:
 
-1. Download or clone this repository.
+1. Clone this repository and build it (only Node is needed, no dependencies):
+
+   ```bash
+   npm run build   # writes the extension to dist/extension
+   ```
+
 2. Open `chrome://extensions` (Vivaldi: `vivaldi://extensions`, Edge: `edge://extensions`).
-3. Turn on **Developer mode** and choose **Load unpacked**, pointing at the repository folder.
+3. Turn on **Developer mode** and choose **Load unpacked**, pointing at the `dist/extension` folder.
+   After pulling changes, run `npm run build` again and press the reload icon on the extension card.
 4. Optional: pin the icon in the toolbar. The `Alt+Shift+K` shortcut can be changed at
    `chrome://extensions/shortcuts`.
 
@@ -73,6 +79,7 @@ Until it is published in a store, load it unpacked:
 ```bash
 npm install
 npx playwright install chromium
+npm run build         # dist/extension, the folder to load unpacked
 npm test              # end-to-end tests: Chromium with the extension loaded, against local fixture pages
 npm run screenshots   # regenerates the images in docs/
 npm run icons         # regenerates icons/ (no dependencies)

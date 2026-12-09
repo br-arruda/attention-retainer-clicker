@@ -6,9 +6,10 @@
   "license": "MIT",
   "type": "module",
   "scripts": {
+    "build": "node scripts/build.mjs",
     "test": "playwright test",
     "icons": "node scripts/make-icons.mjs",
-    "zip": "rm -f dist/attention-retainer-clicker.zip && mkdir -p dist && zip -r dist/attention-retainer-clicker.zip manifest.json src icons",
+    "zip": "node scripts/build.mjs && rm -f dist/attention-retainer-clicker.zip && cd dist/extension && zip -qr ../attention-retainer-clicker.zip .",
     "screenshots": "SHOTS=1 playwright test tests/screenshots.spec.mjs"
   },
   "devDependencies": {
