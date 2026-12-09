@@ -1,0 +1,98 @@
+# Attention Retainer Clicker
+
+A Chromium extension (Chrome, Vivaldi, Edge, Brave) for the little "attention toll" pages that sit between
+you and what you were doing: the SSO "Continue" screen, the redirect notice, the factor picker that never
+remembers your choice, the slow page where you just need to press one button.
+
+You show it the button **once**. From then on, whenever that page shows up, it waits for the button, shows a
+short countdown inside the page and clicks it for you. If you are distracted for a few seconds, the flow keeps
+moving instead of waiting for you to remember why that tab is open.
+
+![Countdown shown inside the page before the click](docs/countdown.png)
+
+## How it works
+
+1. Open the page with the annoying button, open the extension (toolbar icon or `Alt+Shift+K`) and press
+   **Teach a click on this page**. The browser asks for access to that one site.
+2. A banner asks you to click the button you want remembered. Click it as you normally would. Your click goes
+   through, and the rule is saved.
+
+   ![Teach mode highlighting the button under the cursor](docs/teach.png)
+
+3. Next time a page matching the rule loads, the extension waits for the button (slow pages are fine, it
+   watches the page for up to 60 seconds), shows a 2 second countdown and clicks. Press **Esc** or **Cancel**
+   to stop it. For links, the countdown also shows the destination host, so you can see where you are going.
+
+Rules live in the popup, where you can rename them, edit the URL pattern (`*` matches anything), change the
+delay, switch them off, delete them or pause everything for an hour.
+
+![Popup with the list of rules](docs/popup.png)
+
+## Examples
+
+| Page | What you teach |
+|---|---|
+| GitHub organization SSO screen (`github.com/orgs/<org>/sso`) | **Continue** |
+| Google "Redirect Notice" when opening links from chat or mail | The destination link (it changes every time, so the rule matches it by position, and the countdown shows the host) |
+| An identity provider asking which verification method to use | The **Select** button of your usual method. Approving on your phone stays with you |
+| A slow internal page with a single action button | That button. The extension waits until it renders |
+
+## Safety and privacy
+
+- **Per-site access only.** The extension has no access to any site until you teach a click there, and then
+  only to that site. Deleting the last rule for a site removes the access again.
+- **Never clicks destructive or financial buttons.** Buttons whose label mentions delete, remove, merge,
+  approve, reject, pay, purchase, transfer and similar words cannot be learned or clicked. Neither can a
+  button inside a form with a password field.
+- **Always cancelable.** Every click is preceded by a visible countdown (0 to 30 seconds, default 2).
+- **Loop guard.** If the same rule fires 3 times within a minute, it stops and tells you.
+- **One unique match or nothing.** If the page changes and the button can no longer be told apart from other
+  buttons, nothing is clicked.
+- **Local only.** Rules are stored in `chrome.storage.local` on your machine. The extension makes no network
+  requests and has no telemetry.
+
+## Install
+
+Until it is published in a store, load it unpacked:
+
+1. Download or clone this repository.
+2. Open `chrome://extensions` (Vivaldi: `vivaldi://extensions`, Edge: `edge://extensions`).
+3. Turn on **Developer mode** and choose **Load unpacked**, pointing at the repository folder.
+4. Optional: pin the icon in the toolbar. The `Alt+Shift+K` shortcut can be changed at
+   `chrome://extensions/shortcuts`.
+
+## Limitations
+
+- Teach mode works in the top frame. Buttons inside iframes from other sites cannot be taught yet.
+- Buttons inside shadow DOM (some web components) are not found yet.
+- On some systems the popup closes while the browser shows the site access prompt. If that happens, accept
+  the prompt and press **Teach a click on this page** again.
+
+## Development
+
+```bash
+npm install
+npx playwright install chromium
+npm test              # end-to-end tests: Chromium with the extension loaded, against local fixture pages
+npm run screenshots   # regenerates the images in docs/
+npm run icons         # regenerates icons/ (no dependencies)
+npm run zip           # dist/attention-retainer-clicker.zip, ready for a store upload
+```
+
+The fixtures in `tests/fixtures/` imitate the real pages (SSO screen, redirect notice, factor picker, slow page,
+danger zone). The test copy of the extension gets a host permission for `127.0.0.1` up front, standing in for
+the permission you grant in the popup.
+
+Layout:
+
+| Path | What it is |
+|---|---|
+| `src/lib/core.js` | Button fingerprinting and matching, URL patterns, in-page UI, storage helpers |
+| `src/teach.js` | Teach mode, injected on demand |
+| `src/runner.js` | Waits for learned buttons and clicks them after the countdown |
+| `src/background.js` | Registers the runner only on the sites you granted |
+| `src/popup/` | Rules list, teach button, pause |
+
+## License
+
+[MIT](LICENSE)

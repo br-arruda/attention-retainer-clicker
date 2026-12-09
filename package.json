@@ -1,0 +1,17 @@
+{
+  "name": "attention-retainer-clicker",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Chromium extension that learns a button once and clicks it for you next time, after a cancelable countdown.",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "test": "playwright test",
+    "icons": "node scripts/make-icons.mjs",
+    "zip": "rm -f dist/attention-retainer-clicker.zip && mkdir -p dist && zip -r dist/attention-retainer-clicker.zip manifest.json src icons",
+    "screenshots": "SHOTS=1 playwright test tests/screenshots.spec.mjs"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.2"
+  }
+}

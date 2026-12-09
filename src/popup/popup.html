@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Attention Retainer Clicker</title>
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <header>
+      <h1>Attention Retainer Clicker</h1>
+      <button id="pause" type="button" class="ghost"></button>
+    </header>
+
+    <section class="teach">
+      <button id="teach" type="button" class="primary">Teach a click on this page</button>
+      <p id="teach-hint" class="hint">Then click the button you want me to press next time.</p>
+    </section>
+
+    <section>
+      <h2>Rules</h2>
+      <p id="empty" class="hint" hidden>No rules yet. Open a page with an annoying button and teach me.</p>
+      <ul id="rules"></ul>
+    </section>
+
+    <template id="rule-tpl">
+      <li class="rule">
+        <div class="row">
+          <label class="switch" title="Enabled"><input type="checkbox" data-field="enabled" /></label>
+          <input type="text" data-field="name" class="name" aria-label="Rule name" />
+          <button type="button" data-action="delete" class="ghost danger" title="Forget this rule">✕</button>
+        </div>
+        <label class="field">URL pattern (* = anything)
+          <input type="text" data-field="urlPattern" spellcheck="false" />
+        </label>
+        <div class="row small">
+          <label class="field inline">Delay
+            <input type="number" min="0" max="30" step="1" data-field="delaySeconds" /> s
+          </label>
+          <span class="stats"></span>
+        </div>
+        <button type="button" data-action="grant" class="warn" hidden>Grant access to this site</button>
+      </li>
+    </template>
+
+    <script src="popup.js" type="module"></script>
+  </body>
+</html>

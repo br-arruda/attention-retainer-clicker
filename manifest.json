@@ -1,0 +1,37 @@
+{
+  "manifest_version": 3,
+  "name": "Attention Retainer Clicker",
+  "short_name": "ARC",
+  "version": "0.1.0",
+  "description": "Teach it a button once. Next time that page shows up, it clicks the button for you after a short, cancelable countdown.",
+  "minimum_chrome_version": "116",
+  "permissions": ["storage", "scripting", "activeTab"],
+  "optional_host_permissions": ["https://*/*", "http://*/*"],
+  "background": {
+    "service_worker": "src/background.js"
+  },
+  "action": {
+    "default_title": "Attention Retainer Clicker",
+    "default_popup": "src/popup/popup.html",
+    "default_icon": {
+      "16": "icons/icon-16.png",
+      "32": "icons/icon-32.png",
+      "48": "icons/icon-48.png",
+      "128": "icons/icon-128.png"
+    }
+  },
+  "icons": {
+    "16": "icons/icon-16.png",
+    "32": "icons/icon-32.png",
+    "48": "icons/icon-48.png",
+    "128": "icons/icon-128.png"
+  },
+  "commands": {
+    "_execute_action": {
+      "suggested_key": {
+        "default": "Alt+Shift+K"
+      },
+      "description": "Open Attention Retainer Clicker"
+    }
+  }
+}

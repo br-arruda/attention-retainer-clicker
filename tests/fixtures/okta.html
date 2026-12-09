@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Verify it's you</title></head>
+<body>
+  <h2>Verify it's you with a security method</h2>
+  <div class="authenticator-list">
+    <div class="authenticator-row"><span>Okta Verify</span>
+      <a href="#" class="button select-factor" aria-label="Select to get a push notification to the Okta Verify app." role="button">Select</a></div>
+    <div class="authenticator-row"><span>Okta Verify code</span>
+      <a href="#" class="button select-factor" aria-label="Select to enter a code from the Okta Verify app." role="button">Select</a></div>
+    <div class="authenticator-row"><span>Google Authenticator</span>
+      <a href="#" class="button select-factor" aria-label="Select Google Authenticator." role="button">Select</a></div>
+    <div class="authenticator-row"><span>Security key</span>
+      <a href="#" class="button select-factor" aria-label="Select Security Key or Biometric Authenticator." role="button">Select</a></div>
+  </div>
+  <p>Chosen: <span id="chosen">none</span></p>
+  <script>
+    for (const a of document.querySelectorAll('.select-factor')) {
+      a.addEventListener('click', (e) => {
+        e.preventDefault();
+        document.getElementById('chosen').textContent = a.parentElement.querySelector('span').textContent;
+        document.querySelector('.authenticator-list').remove();
+      });
+    }
+  </script>
+</body></html>
