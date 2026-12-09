@@ -1,6 +1,4 @@
-// Copies only what the browser needs into dist/extension, the folder you load with "Load unpacked".
-// Loading the repo root would make the browser scan node_modules, tests and docs.
-// Usage: node scripts/build.mjs
+// Loading the repo root as an unpacked extension would make the browser scan node_modules.
 import { cpSync, rmSync, mkdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';

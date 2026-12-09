@@ -1,6 +1,3 @@
-// Playwright fixtures that load the extension into Chromium.
-// The test copy gets a host permission for 127.0.0.1, standing in for the permission
-// you grant in the popup (Playwright cannot click Chrome's permission prompt).
 import { test as base, chromium, expect } from '@playwright/test';
 import { cpSync, mkdtempSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -13,13 +10,13 @@ function buildTestExtension() {
   const dir = mkdtempSync(join(tmpdir(), 'arc-ext-'));
   for (const item of ['manifest.json', 'src', 'icons']) cpSync(join(ROOT, item), join(dir, item), { recursive: true });
   const manifest = JSON.parse(readFileSync(join(dir, 'manifest.json'), 'utf8'));
+  // Stands in for the popup's permission prompt, which Playwright cannot click.
   manifest.host_permissions = ['http://127.0.0.1/*'];
   writeFileSync(join(dir, 'manifest.json'), JSON.stringify(manifest, null, 2));
   return dir;
 }
 
 export const test = base.extend({
-  // eslint-disable-next-line no-empty-pattern
   context: async ({}, use) => {
     const extDir = buildTestExtension();
     const context = await chromium.launchPersistentContext('', {
@@ -33,7 +30,6 @@ export const test = base.extend({
   sw: async ({ context }, use) => {
     let [worker] = context.serviceWorkers();
     if (!worker) worker = await context.waitForEvent('serviceworker');
-    // Wait until the runner is registered for the granted site.
     await expect
       .poll(() => worker.evaluate(async () => (await chrome.scripting.getRegisteredContentScripts()).length))
       .toBe(1);
@@ -43,7 +39,6 @@ export const test = base.extend({
 
 export { expect };
 
-// Same as pressing "Teach a click on this page" in the popup.
 export async function startTeaching(sw, page) {
   await sw.evaluate(async (url) => {
     const tabs = await chrome.tabs.query({});

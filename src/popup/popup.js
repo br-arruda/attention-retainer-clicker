@@ -1,12 +1,9 @@
 const PAUSE_MS = 60 * 60 * 1000;
 
 const $ = (sel) => document.querySelector(sel);
+const { sitePattern, urlMatches } = globalThis.ARC;
 
-// Host permission pattern for a page. Match patterns ignore ports, so we drop them.
-function sitePattern(url) {
-  const u = new URL(url);
-  return `${u.protocol}//${u.hostname}/*`;
-}
+let currentTab = null;
 
 async function getState() {
   const { rules = [], pausedUntil = 0 } = await chrome.storage.local.get(['rules', 'pausedUntil']);
@@ -23,12 +20,11 @@ function isWebPage(url) {
 }
 
 async function teach() {
-  const tab = await activeTab();
+  const tab = currentTab;
   if (!tab || !isWebPage(tab.url)) return;
-  const origin = sitePattern(tab.url);
 
-  // Ask for this one site only. Must be the first await so it keeps the user gesture.
-  const granted = await chrome.permissions.request({ origins: [origin] });
+  // First await, so the request still counts as a user gesture.
+  const granted = await chrome.permissions.request({ origins: [sitePattern(tab.url)] });
   if (!granted) {
     $('#teach-hint').textContent = 'Without access to this site I cannot click anything here.';
     return;
@@ -56,10 +52,12 @@ async function deleteRule(rule) {
   const { rules } = await getState();
   const rest = rules.filter((r) => r.id !== rule.id);
   await chrome.storage.local.set({ rules: rest });
-  // Least privilege: drop site access when no rule needs it anymore.
-  if (rule.origin && !rest.some((r) => r.origin === rule.origin)) {
-    await chrome.permissions.remove({ origins: [rule.origin] }).catch(() => {});
-  }
+  await forgetSiteIfUnused(rule.origin, rest);
+}
+
+async function forgetSiteIfUnused(origin, remainingRules) {
+  if (!origin || remainingRules.some((r) => r.origin === origin)) return;
+  await chrome.permissions.remove({ origins: [origin] }).catch(() => {});
 }
 
 function formatStats(rule) {
@@ -71,6 +69,7 @@ function formatStats(rule) {
 
 async function render() {
   const [{ rules, pausedUntil }, tab] = await Promise.all([getState(), activeTab()]);
+  currentTab = tab;
   const here = tab?.url || '';
 
   const paused = Date.now() < pausedUntil;
@@ -82,17 +81,7 @@ async function render() {
   teachBtn.disabled = !isWebPage(here);
   if (!isWebPage(here)) $('#teach-hint').textContent = 'Open a regular web page to teach a click.';
 
-  const matchesHere = (r) => {
-    try {
-      const body = r.urlPattern
-        .split('*')
-        .map((p) => p.replace(/[.+?^${}()|[\]\\]/g, '\\$&'))
-        .join('.*');
-      return new RegExp(`^${body}$`).test(here.split('#')[0]);
-    } catch {
-      return false;
-    }
-  };
+  const matchesHere = (r) => urlMatches(r.urlPattern, here);
   const sorted = [...rules].sort((a, b) => Number(matchesHere(b)) - Number(matchesHere(a)) || b.createdAt - a.createdAt);
 
   const list = $('#rules');
@@ -100,9 +89,13 @@ async function render() {
   $('#empty').hidden = rules.length > 0;
 
   const tpl = $('#rule-tpl');
+  const onThisPage = [];
   for (const rule of sorted) {
     const li = tpl.content.firstElementChild.cloneNode(true);
-    if (matchesHere(rule)) li.classList.add('here');
+    if (matchesHere(rule)) {
+      li.classList.add('here');
+      onThisPage.push({ rule, li });
+    }
 
     for (const input of li.querySelectorAll('[data-field]')) {
       const field = input.dataset.field;
@@ -126,6 +119,38 @@ async function render() {
     }
     list.appendChild(li);
   }
+  if (tab && onThisPage.length) diagnose(tab.id, onThisPage);
+}
+
+const STATUS_TEXT = {
+  found: ['found', 'On this page: button found'],
+  ambiguous: ['problem', 'On this page: more than one matching button, so I will not click. Teach it again.'],
+  missing: ['', 'On this page: button not showing right now. I keep watching while the tab is open.'],
+  'no-runner': ['problem', 'Not running in this tab yet. Reload the page.'],
+};
+
+async function diagnose(tabId, entries) {
+  let frames;
+  try {
+    frames = await chrome.scripting.executeScript({
+      target: { tabId, allFrames: true },
+      func: (fps) => fps.map((fp) => (globalThis.ARC ? globalThis.ARC.findTarget(fp).status : 'no-runner')),
+      args: [entries.map((e) => e.rule.target)],
+    });
+  } catch {
+    return;
+  }
+  const rank = ['found', 'ambiguous', 'missing', 'no-runner'];
+  entries.forEach(({ li }, i) => {
+    const statuses = frames.map((f) => f.result?.[i]).filter(Boolean);
+    const best = rank.find((s) => statuses.includes(s));
+    if (!best) return;
+    const [kind, text] = STATUS_TEXT[best];
+    const el = li.querySelector('.status');
+    el.className = `status ${kind}`;
+    el.textContent = text;
+    el.hidden = false;
+  });
 }
 
 $('#teach').addEventListener('click', teach);

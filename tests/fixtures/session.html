@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Dashboard</title>
+    <style>
+      .modal { position: fixed; inset: 0; display: grid; place-items: center; background: rgba(0, 0, 0, 0.6); }
+      .modal[hidden] { display: none; }
+      .dialog { background: #fff; padding: 24px; border-radius: 8px; }
+    </style>
+  </head>
+  <body>
+    <h1>My apps</h1>
+    <p>Sign-ins: <span id="count">0</span></p>
+    <div class="modal" id="expired" hidden>
+      <div class="dialog" role="dialog" aria-labelledby="expired-title">
+        <h2 id="expired-title">Your session has expired</h2>
+        <p>Please log in again to continue using your dashboard.</p>
+        <button type="button" class="sign-in">Sign in</button>
+      </div>
+    </div>
+    <script>
+      const params = new URLSearchParams(location.search);
+      const first = Number(params.get('after') || 300);
+      const again = Number(params.get('again') || 0);
+      const modal = document.getElementById('expired');
+      setTimeout(() => (modal.hidden = false), first);
+      document.querySelector('.sign-in').addEventListener('click', () => {
+        const c = document.getElementById('count');
+        c.textContent = String(Number(c.textContent) + 1);
+        modal.hidden = true;
+        if (again) setTimeout(() => (modal.hidden = false), again);
+      });
+    </script>
+  </body>
+</html>

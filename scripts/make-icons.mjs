@@ -1,5 +1,3 @@
-// Generates icons/icon-{16,32,48,128}.png with no dependencies: a blue rounded square with a white target.
-// Usage: node scripts/make-icons.mjs
 import { writeFileSync, mkdirSync } from 'node:fs';
 import { deflateSync } from 'node:zlib';
 
@@ -50,8 +48,7 @@ function png(size, pixel) {
   ]);
 }
 
-// Shape in a 0..1 coordinate space. Returns 'bg' | 'fg' | null.
-function shape(u, v) {
+function layerAt(u, v) {
   const r = 0.22;
   const dx = Math.max(r - u, 0, u - (1 - r));
   const dy = Math.max(r - v, 0, v - (1 - r));
@@ -73,7 +70,7 @@ for (const size of [16, 32, 48, 128]) {
     let fg = 0;
     for (let i = 0; i < SS; i++) {
       for (let j = 0; j < SS; j++) {
-        const s = shape((x + (i + 0.5) / SS) / size, (y + (j + 0.5) / SS) / size);
+        const s = layerAt((x + (i + 0.5) / SS) / size, (y + (j + 0.5) / SS) / size);
         if (s === 'bg') bg++;
         else if (s === 'fg') fg++;
       }

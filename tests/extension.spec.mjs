@@ -7,7 +7,6 @@ test('learns a button, then clicks it by itself next time (SSO "Continue")', asy
   await startTeaching(sw, page);
   await page.getByRole('button', { name: 'Continue' }).click();
 
-  // Teaching still lets your own click go through.
   await expect(page).toHaveURL(/done\.html\?from=sso/);
   const rules = await getRules(sw);
   expect(rules).toHaveLength(1);
@@ -41,7 +40,6 @@ test('follows a redirect notice whose link text changes every time, showing wher
   await startTeaching(sw, page);
   await page.getByRole('link', { name: /done\.html\?n=1/ }).click();
   await expect(page).toHaveURL(/done\.html\?n=1/);
-  // The link text is the URL itself, so the rule is named after the page instead.
   expect((await getRules(sw))[0].name).toBe('Link on "Redirect Notice"');
 
   await page.goto(fixture('redirect', `?q=${dest(2)}`));
@@ -55,16 +53,49 @@ test('waits for a slow page to render the button, and clicks it only once', asyn
   await startTeaching(sw, page);
   await page.getByRole('button', { name: 'Register time' }).click();
   await expect(page.locator('#count')).toHaveText('1');
-  // The runner must not click again on the page where you just taught it.
   await page.waitForTimeout(3500);
   await expect(page.locator('#count')).toHaveText('1');
 
   await page.goto(fixture('punch', '?delay=3000'));
   await expect(page.locator('#count')).toHaveText('1', { timeout: 10_000 }); // 3s load + 2s countdown
   await expect(toasts(page)).toContainText('Clicked "Register time"');
-  // No second click on the same page.
   await page.waitForTimeout(4000);
   await expect(page.locator('#count')).toHaveText('1');
+});
+
+test('clicks a modal that appears late, and again each time it comes back (session expired)', async ({ page, sw }) => {
+  await page.goto(fixture('session'));
+  await page.getByRole('button', { name: 'Sign in' }).waitFor();
+  await startTeaching(sw, page);
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await expect(page.locator('#count')).toHaveText('1');
+
+  await page.goto(fixture('session', '?after=1500&again=1500'));
+  await expect(page.locator('#count')).toHaveText('1', { timeout: 8000 });
+  await expect(page.locator('#count')).toHaveText('2', { timeout: 8000 });
+});
+
+test('popup tells whether the button is on the current page', async ({ page, sw }) => {
+  await page.goto(fixture('session'));
+  await page.getByRole('button', { name: 'Sign in' }).waitFor();
+  await startTeaching(sw, page);
+  await page.getByRole('button', { name: 'Sign in' }).click();
+
+  await page.goto(fixture('session'));
+  await expect(countdown(page)).toBeVisible();
+  await page.keyboard.press('Escape');
+
+  const statuses = await sw.evaluate(async (url) => {
+    const tab = (await chrome.tabs.query({})).find((t) => t.url === url);
+    const { rules } = await chrome.storage.local.get('rules');
+    const frames = await chrome.scripting.executeScript({
+      target: { tabId: tab.id, allFrames: true },
+      func: (fps) => fps.map((fp) => (globalThis.ARC ? globalThis.ARC.findTarget(fp).status : 'no-runner')),
+      args: [rules.map((r) => r.target)],
+    });
+    return frames.map((f) => f.result[0]);
+  }, page.url());
+  expect(statuses).toContain('found');
 });
 
 test('picks the right option among look-alike buttons (Okta factor list)', async ({ page, sw }) => {

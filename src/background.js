@@ -1,4 +1,3 @@
-// Keeps the runner registered on exactly the sites you granted access to, and nowhere else.
 const SCRIPT_ID = 'arc-runner';
 
 async function syncContentScripts() {

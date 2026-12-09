@@ -1,5 +1,3 @@
-// Runner: on pages you granted access to, wait for a learned button and click it
-// after a visible, cancelable countdown.
 (() => {
   const ARC = globalThis.ARC;
   if (!ARC || ARC.runnerStarted) return;
@@ -12,11 +10,9 @@
   let pausedUntil = 0;
   let busy = false;
   let scheduled = false;
-  const firstSeen = new Map();
 
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-  // Loop guard: if a rule keeps firing on the same site, something is off. Stop and say so.
   function recentFires(id) {
     try {
       const list = JSON.parse(sessionStorage.getItem(`arc:${id}`) || '[]');
@@ -32,7 +28,7 @@
       list.push(Date.now());
       sessionStorage.setItem(`arc:${id}`, JSON.stringify(list));
     } catch {
-      /* storage blocked: the guard is best effort */
+      /* sessionStorage can be blocked by site policy, the loop guard is best effort */
     }
   }
 
@@ -62,7 +58,7 @@
 
     recordFire(rule.id);
     ARC.ui.toast(`Clicked "${label}"`);
-    // Clicking may navigate away, so give the stats write a moment first.
+    // Clicking may navigate away, so the stats write goes first.
     await Promise.race([
       ARC.updateRule(rule.id, { lastFiredAt: Date.now(), fireCount: (rule.fireCount || 0) + 1 }),
       sleep(300),
@@ -78,16 +74,15 @@
     for (const rule of rules) {
       if (!rule.enabled || !ARC.urlMatches(rule.urlPattern, href)) continue;
       const key = `${href}|${rule.id}`;
-      if (ARC.doneKeys.has(key)) continue;
-      if (!firstSeen.has(key)) firstSeen.set(key, Date.now());
-      if (Date.now() - firstSeen.get(key) > (rule.waitSeconds ?? 60) * 1000) {
-        ARC.doneKeys.add(key);
+      const result = ARC.findTarget(rule.target);
+
+      // Re-arm only when the button leaves, so one that stays on screen is never clicked twice.
+      if (result.status !== 'found') {
+        ARC.clickedWhileVisible.delete(key);
         continue;
       }
-
-      const result = ARC.findTarget(rule.target);
-      if (result.status !== 'found') continue;
-      ARC.doneKeys.add(key);
+      if (ARC.clickedWhileVisible.has(key)) continue;
+      ARC.clickedWhileVisible.add(key);
 
       if (ARC.isDenied(result.el)) continue;
       if (recentFires(rule.id).length >= LOOP_LIMIT) {
@@ -120,13 +115,13 @@
       schedule();
     });
 
-    // Slow pages and single-page apps: re-check when the DOM changes, plus a slow heartbeat.
     new MutationObserver(schedule).observe(document.documentElement, {
       childList: true,
       subtree: true,
       attributes: true,
       attributeFilter: ['class', 'style', 'hidden', 'disabled', 'aria-hidden'],
     });
+    // Single-page apps can change the URL without touching the DOM.
     setInterval(schedule, 1000);
     schedule();
   }

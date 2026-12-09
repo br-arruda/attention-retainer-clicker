@@ -1,5 +1,3 @@
-// Shared helpers for the teach and runner content scripts.
-// Exposed as globalThis.ARC so both scripts (and tests) can use them.
 (() => {
   if (globalThis.ARC) return;
 
@@ -17,11 +15,9 @@
     'summary',
   ].join(',');
 
-  // Attributes that tend to be stable across page loads.
-  const DATA_ATTRS = ['data-testid', 'data-test', 'data-test-id', 'data-qa', 'data-cy', 'data-se', 'name'];
+  const STABLE_ATTRIBUTES = ['data-testid', 'data-test', 'data-test-id', 'data-qa', 'data-cy', 'data-se', 'name'];
 
-  // Never learn or auto-click anything that sounds destructive or financial.
-  const DENY =
+  const DESTRUCTIVE_OR_FINANCIAL =
     /\b(delete|remove|destroy|merge|approve|reject|deny|pay|purchase|buy|checkout|transfer|withdraw|unsubscribe|excluir|apagar|remover|pagar|comprar|aprovar|rejeitar|transferir)\b/i;
 
   const norm = (s) => (s || '').replace(/\s+/g, ' ').trim().slice(0, 120);
@@ -31,7 +27,6 @@
     return norm(el.innerText || el.textContent);
   }
 
-  // Text that changes on every visit (URLs, e-mails, long numbers) cannot identify a button.
   function looksDynamic(text) {
     return /https?:\/\/|www\.|\S+@\S+\.\S+/i.test(text) || text.replace(/\D/g, '').length >= 6;
   }
@@ -68,7 +63,7 @@
   function fingerprint(el) {
     const text = textOf(el);
     const data = {};
-    for (const attr of DATA_ATTRS) {
+    for (const attr of STABLE_ATTRIBUTES) {
       const value = el.getAttribute(attr);
       if (value) data[attr] = value;
     }
@@ -91,7 +86,6 @@
     return style.visibility !== 'hidden' && style.display !== 'none';
   }
 
-  // Score how well an element matches a fingerprint. Any contradiction disqualifies it.
   function score(el, fp) {
     let points = 0;
     if (fp.id) {
@@ -110,17 +104,18 @@
       if (textOf(el) === fp.text) points += 3;
       else return -1;
     }
-    if (fp.cssPath) {
-      try {
-        if (el.matches(fp.cssPath)) points += 2;
-      } catch {
-        /* invalid selector, ignore */
-      }
-    }
+    if (fp.cssPath && safeMatches(el, fp.cssPath)) points += 2;
     return points;
   }
 
-  // Returns { status: 'found', el } | { status: 'ambiguous' } | { status: 'missing' }.
+  function safeMatches(el, selector) {
+    try {
+      return el.matches(selector);
+    } catch {
+      return false;
+    }
+  }
+
   function findTarget(fp, root = document) {
     const candidates = [...root.querySelectorAll(fp.tag)].filter(
       (el) => isVisible(el) && (!fp.role || el.getAttribute('role') === fp.role),
@@ -144,8 +139,10 @@
 
   function isDenied(el) {
     const label = `${textOf(el)} ${el.getAttribute('aria-label') || ''} ${el.getAttribute('title') || ''}`;
-    if (DENY.test(label)) return true;
-    // Never submit a form that carries a password.
+    return DESTRUCTIVE_OR_FINANCIAL.test(label) || isInPasswordForm(el);
+  }
+
+  function isInPasswordForm(el) {
     return Boolean(el.closest('form')?.querySelector('input[type="password"]'));
   }
 
@@ -165,7 +162,6 @@
     }
   }
 
-  // Default pattern: same origin and path, with ids/hashes turned into wildcards, any query.
   function defaultPattern(loc) {
     const segments = loc.pathname
       .split('/')
@@ -173,15 +169,18 @@
     return `${loc.origin}${segments.join('/')}*`;
   }
 
-  // Human name for a rule. Falls back to the page title when the button has no stable label.
+  // Host permissions are match patterns, and match patterns cannot carry a port.
+  function sitePattern(href) {
+    const u = new URL(href);
+    return `${u.protocol}//${u.hostname}/*`;
+  }
+
   function describe(fp, pageTitle = '') {
     const label = (fp.textIsStable && fp.text) || fp.ariaLabel || fp.data?.name;
     if (label) return label;
     const kind = fp.tag === 'a' ? 'Link' : 'Button';
     return pageTitle ? `${kind} on "${norm(pageTitle).slice(0, 60)}"` : kind;
   }
-
-  // ---------- In-page UI (shadow DOM, so page styles do not leak in) ----------
 
   const STYLE = `
     :host { all: initial; }
@@ -243,7 +242,6 @@
     return el;
   }
 
-  // Countdown card with cancel. Resolves true when it reaches zero, false if cancelled.
   function countdown({ label, dest, seconds }) {
     return new Promise((resolve) => {
       let left = Math.max(0, Math.round(seconds));
@@ -324,8 +322,6 @@
     };
   }
 
-  // ---------- Storage ----------
-
   async function loadState() {
     const { rules = [], pausedUntil = 0 } = await chrome.storage.local.get(['rules', 'pausedUntil']);
     return { rules, pausedUntil };
@@ -356,13 +352,13 @@
     globToRegExp,
     defaultPattern,
     describe,
+    sitePattern,
     looksDynamic,
     ui: { toast, countdown, banner, highlightBox },
     loadState,
     saveRule,
     updateRule,
     teaching: false,
-    // "<href>|<ruleId>" pairs the runner must not fire again on this page.
-    doneKeys: new Set(),
+    clickedWhileVisible: new Set(),
   };
 })();

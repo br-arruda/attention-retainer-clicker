@@ -1,4 +1,3 @@
-// Pure helpers from src/lib/core.js, exercised in a plain page (no extension needed).
 import { test, expect } from '@playwright/test';
 
 test.beforeEach(async ({ page }) => {

@@ -1,5 +1,3 @@
-// Teach mode: the next button you click on this page becomes a rule.
-// Injected on demand from the popup, only into the top frame.
 (() => {
   const ARC = globalThis.ARC;
   if (!ARC || ARC.teaching) return;
@@ -47,18 +45,16 @@
     const rule = {
       id: crypto.randomUUID(),
       name: ARC.describe(target, document.title),
-      // Same shape as the host permission the popup requested (match patterns ignore ports).
-      origin: `${location.protocol}//${location.hostname}/*`,
+      origin: ARC.sitePattern(location.href),
       urlPattern: ARC.defaultPattern(location),
       target,
       delaySeconds: 2,
-      waitSeconds: 60,
       enabled: true,
       createdAt: Date.now(),
       fireCount: 0,
     };
-    // You are clicking it yourself right now, so the runner must not click it again on this page.
-    ARC.doneKeys.add(`${location.href.split('#')[0]}|${rule.id}`);
+    // You are already clicking it, so the runner must not click it again.
+    ARC.clickedWhileVisible.add(`${location.href.split('#')[0]}|${rule.id}`);
     await ARC.saveRule(rule);
     ARC.ui.toast(`Learned "${rule.name}". Next time I'll click it after ${rule.delaySeconds}s.`);
     setTimeout(() => el.click(), 800);

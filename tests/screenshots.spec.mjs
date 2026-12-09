@@ -1,4 +1,3 @@
-// Regenerates the README screenshots. Run with: npm run screenshots
 import { test, expect, startTeaching, countdown } from './extension.mjs';
 
 test.skip(!process.env.SHOTS, 'screenshots only on demand');

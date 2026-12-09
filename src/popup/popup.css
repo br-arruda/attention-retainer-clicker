@@ -8,6 +8,7 @@
   --accent-fg: #ffffff;
   --warn: #b45309;
   --danger: #b91c1c;
+  --ok: #15803d;
   color-scheme: light dark;
 }
 
@@ -21,6 +22,7 @@
     --accent: #3b82f6;
     --warn: #f59e0b;
     --danger: #f87171;
+    --ok: #4ade80;
   }
 }
 
@@ -183,4 +185,17 @@ input.name {
 .stats {
   color: var(--muted);
   font-size: 12px;
+}
+
+.status {
+  margin: 6px 0 0;
+  font-size: 12px;
+}
+
+.status.found {
+  color: var(--ok);
+}
+
+.status.problem {
+  color: var(--warn);
 }

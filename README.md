@@ -19,12 +19,16 @@ moving instead of waiting for you to remember why that tab is open.
 
    ![Teach mode highlighting the button under the cursor](docs/teach.png)
 
-3. Next time a page matching the rule loads, the extension waits for the button (slow pages are fine, it
-   watches the page for up to 60 seconds), shows a 2 second countdown and clicks. Press **Esc** or **Cancel**
-   to stop it. For links, the countdown also shows the destination host, so you can see where you are going.
+3. On any page matching the rule, the extension watches for the button for as long as the tab is open. Slow
+   pages are fine, and so is a modal that pops up hours later, like "Your session has expired" on a dashboard
+   left open. When the button shows up it gets a 2 second countdown and a click. Press **Esc** or **Cancel** to
+   stop it. Each appearance gets one click: if the button stays on screen it is not clicked again, if it goes
+   away and comes back it is. For links, the countdown also shows the destination host, so you can see where
+   you are going.
 
 Rules live in the popup, where you can rename them, edit the URL pattern (`*` matches anything), change the
-delay, switch them off, delete them or pause everything for an hour.
+delay, switch them off, delete them or pause everything for an hour. Rules that match the current tab also say
+whether their button is on the page right now, which helps when a rule does not fire.
 
 ![Popup with the list of rules](docs/popup.png)
 
