@@ -91,6 +91,61 @@ test('a button that re-renders after the click waits for the repeat interval (1 
   await expect(page.locator('#count')).toHaveText('2', { timeout: 6000 });
 });
 
+test('the repeat interval ends on its own, with no page change to wake the runner', async ({ page, sw }) => {
+  await page.goto(fixture('rerender'));
+  await startTeaching(sw, page);
+  await page.getByRole('button', { name: 'Register time' }).click();
+  await patchAllRules(sw, { repeat: 4 });
+
+  await page.goto(fixture('rerender'));
+  await expect(page.locator('#count')).toHaveText('1', { timeout: 6000 });
+  await expect(page.locator('#count')).toHaveText('2', { timeout: 9000 });
+});
+
+test('a single-page app changing the URL without touching the page still triggers the rule', async ({ page, sw, baseURL }) => {
+  await page.goto(fixture('spa', '?step=2'));
+  await startTeaching(sw, page);
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await patchAllRules(sw, { urlPattern: `${baseURL}/tests/fixtures/spa.html?step=2` });
+
+  await page.goto(fixture('spa', '?step=1&push=1500'));
+  await page.waitForTimeout(1000);
+  await expect(page.locator('#count')).toHaveText('0');
+  await expect(page.locator('#count')).toHaveText('1', { timeout: 6000 });
+});
+
+test('a button revealed only by a stylesheet change, with no DOM mutation, is still clicked', async ({ page, sw }) => {
+  await page.goto(fixture('cssom'));
+  await startTeaching(sw, page);
+  await page.getByRole('button', { name: 'Proceed' }).click();
+
+  await page.goto(fixture('cssom', '?reveal=1500'));
+  await expect(page.locator('#count')).toHaveText('1', { timeout: 8000 });
+});
+
+test('two rules aiming at the same button: only the older clicks, the newer is flagged as duplicate', async ({ page, sw, context }) => {
+  await page.goto(fixture('rerender'));
+  await startTeaching(sw, page);
+  await page.getByRole('button', { name: 'Register time' }).click();
+  const [original] = await getRules(sw);
+  await sw.evaluate(async (rule) => {
+    const copy = { ...rule, id: 'copy', name: 'Register time (again)', urlPattern: '*rerender*', createdAt: Date.now() };
+    await chrome.storage.local.set({ rules: [rule, copy] });
+  }, original);
+
+  await page.goto(fixture('rerender'));
+  await expect(page.locator('#count')).toHaveText('1', { timeout: 6000 });
+  await page.waitForTimeout(4000);
+  await expect(page.locator('#count')).toHaveText('1');
+  const copy = (await getRules(sw)).find((r) => r.id === 'copy');
+  expect(copy.duplicateOf).toBe(original.id);
+
+  const popup = await context.newPage();
+  await popup.goto(`chrome-extension://${new URL(sw.url()).host}/src/popup/popup.html`);
+  await expect(popup.locator('.rule.duplicate')).toHaveCount(1);
+  await expect(popup.locator('.rule.duplicate .duplicate-note')).toContainText('same button as "Register time"');
+});
+
 test('"once per page load" clicks once until the page is loaded again', async ({ page, sw }) => {
   await page.goto(fixture('rerender'));
   await startTeaching(sw, page);

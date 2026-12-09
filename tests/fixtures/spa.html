@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Single-page app</title>
+  </head>
+  <body>
+    <h1>Wizard</h1>
+    <button type="button" class="next">Continue</button>
+    <p>Continued: <span id="count">0</span></p>
+    <script>
+      const count = document.getElementById('count');
+      document.querySelector('.next').addEventListener('click', () => {
+        count.textContent = String(Number(count.textContent) + 1);
+      });
+      const pushAfter = Number(new URLSearchParams(location.search).get('push') || 0);
+      if (pushAfter) setTimeout(() => history.pushState({}, '', '?step=2'), pushAfter);
+    </script>
+  </body>
+</html>

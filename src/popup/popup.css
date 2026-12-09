@@ -9,6 +9,7 @@
   --warn: #b45309;
   --danger: #b91c1c;
   --ok: #15803d;
+  --duplicate-bg: #fef3c7;
   color-scheme: light dark;
 }
 
@@ -23,6 +24,7 @@
     --warn: #f59e0b;
     --danger: #f87171;
     --ok: #4ade80;
+    --duplicate-bg: #3b2a0a;
   }
 }
 
@@ -128,6 +130,22 @@ ul {
 
 .rule.here {
   border-color: var(--accent);
+}
+
+.rule.duplicate {
+  background: var(--duplicate-bg);
+  border-color: var(--warn);
+}
+
+.duplicate-note {
+  margin: 6px 0 0;
+  font-size: 12px;
+  color: var(--warn);
+  font-weight: 600;
+}
+
+.duplicate-note button {
+  display: block;
 }
 
 .row {

@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Revealed by stylesheet</title>
+    <style id="sheet"></style>
+  </head>
+  <body>
+    <button type="button" class="go">Proceed</button>
+    <p>Proceeded: <span id="count">0</span></p>
+    <script>
+      const count = document.getElementById('count');
+      document.querySelector('.go').addEventListener('click', () => {
+        count.textContent = String(Number(count.textContent) + 1);
+      });
+      const revealAfter = Number(new URLSearchParams(location.search).get('reveal') || 0);
+      if (revealAfter) {
+        const sheet = document.getElementById('sheet').sheet;
+        sheet.insertRule('.go { display: none; }', 0);
+        setTimeout(() => sheet.deleteRule(0), revealAfter);
+      }
+    </script>
+  </body>
+</html>

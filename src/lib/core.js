@@ -119,14 +119,13 @@
   }
 
   function findTarget(fp, root = document) {
-    const candidates = [...root.querySelectorAll(fp.tag)].filter(
-      (el) => isVisible(el) && (!fp.role || el.getAttribute('role') === fp.role),
-    );
+    const candidates = [...root.querySelectorAll(fp.tag)].filter((el) => !fp.role || el.getAttribute('role') === fp.role);
     let best = -1;
     let winners = [];
     for (const el of candidates) {
       const s = score(el, fp);
-      if (s < 2) continue;
+      // Visibility forces style computation, so it only runs on elements that already scored.
+      if (s < 2 || !isVisible(el)) continue;
       if (s > best) {
         best = s;
         winners = [el];

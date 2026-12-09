@@ -66,6 +66,17 @@ async function forgetSiteIfUnused(origin, remainingRules) {
   await chrome.permissions.remove({ origins: [origin] }).catch(() => {});
 }
 
+function showDuplicate(li, rule, rules) {
+  const owner = rule.duplicateOf && rules.find((r) => r.id === rule.duplicateOf);
+  if (!owner) return;
+  li.classList.add('duplicate');
+  const note = li.querySelector('.duplicate-note');
+  const seen = new Date(rule.duplicateSeenAt).toLocaleString();
+  note.querySelector('span').textContent = `Duplicate: same button as "${owner.name}" · seen ${seen}`;
+  note.querySelector('button').addEventListener('click', () => deleteRule(rule));
+  note.hidden = false;
+}
+
 function formatStats(rule) {
   const count = rule.fireCount || 0;
   if (!count) return 'never fired';
@@ -120,11 +131,14 @@ async function render() {
           input.title = 'Invalid pattern, not saved';
           return;
         }
-        patchRule(rule.id, { [field]: value });
+        // A new pattern may stop the overlap, so the next real collision decides again.
+        const clearDuplicate = field === 'urlPattern' ? { duplicateOf: null } : {};
+        patchRule(rule.id, { [field]: value, ...clearDuplicate });
       });
     }
     li.querySelector('.stats').textContent = formatStats(rule);
     li.querySelector('[data-action="delete"]').addEventListener('click', () => deleteRule(rule));
+    showDuplicate(li, rule, rules);
 
     if (rule.origin) {
       const grant = li.querySelector('[data-action="grant"]');

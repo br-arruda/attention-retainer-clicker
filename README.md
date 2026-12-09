@@ -28,6 +28,10 @@ Rules live in the popup, where you can rename them, edit the URL pattern, change
 delete them or pause everything for an hour. Rules that match the current tab also say whether their button is
 on the page right now, which helps when a rule does not fire.
 
+When two rules aim at the same element on a page, only the older one clicks. The newer one turns amber in the
+popup with `Duplicate: same button as "…"` and the time it was seen, so you know it can go. Rules that merely
+look alike are never flagged, only rules that actually collided on a real page.
+
 ![Popup with the list of rules](docs/popup.png)
 
 ### URL patterns
