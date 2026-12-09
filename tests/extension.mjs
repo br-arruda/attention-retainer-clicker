@@ -52,5 +52,12 @@ export async function getRules(sw) {
   return sw.evaluate(async () => (await chrome.storage.local.get('rules')).rules || []);
 }
 
+export async function patchAllRules(sw, patch) {
+  await sw.evaluate(async (p) => {
+    const { rules = [] } = await chrome.storage.local.get('rules');
+    await chrome.storage.local.set({ rules: rules.map((r) => ({ ...r, ...p })) });
+  }, patch);
+}
+
 export const countdown = (page) => page.locator('[data-arc="countdown"]');
 export const toasts = (page) => page.locator('[data-arc="toast"]');

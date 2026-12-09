@@ -17,6 +17,28 @@ test('URL patterns: * matches anything, the hash is ignored', async ({ page }) =
   expect(results).toEqual([true, false, true, false]);
 });
 
+test('URL patterns: {a,b} picks one of a list, re: takes a regex without escaping slashes', async ({ page }) => {
+  const results = await page.evaluate(() => {
+    const m = globalThis.ARC.urlMatches;
+    const orgs = 'https://github.com/orgs/{org-a,org-b,org-c}/sso*';
+    const regex = 're:^https://github.com/orgs/(org-a|org-b)/sso';
+    return [
+      m(orgs, 'https://github.com/orgs/org-b/sso?return_to=x'),
+      m(orgs, 'https://github.com/orgs/org-d/sso'),
+      m(regex, 'https://github.com/orgs/org-a/sso?return_to=x'),
+      m(regex, 'https://github.com/orgs/org-c/sso'),
+    ];
+  });
+  expect(results).toEqual([true, false, true, false]);
+});
+
+test('invalid patterns are rejected', async ({ page }) => {
+  const valid = await page.evaluate(() =>
+    ['https://a.test/{x,y', 're:^https://a.test/(x', '   ', 'https://a.test/*'].map(globalThis.ARC.isValidPattern),
+  );
+  expect(valid).toEqual([false, false, false, true]);
+});
+
 test('default pattern keeps the path and turns ids into wildcards', async ({ page }) => {
   const patterns = await page.evaluate(() => {
     const d = (href) => globalThis.ARC.defaultPattern(new URL(href));

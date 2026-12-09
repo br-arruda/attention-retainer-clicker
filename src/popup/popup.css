@@ -142,7 +142,8 @@ ul {
 }
 
 input[type='text'],
-input[type='number'] {
+input[type='number'],
+select {
   font: inherit;
   color: var(--fg);
   background: var(--bg);
@@ -182,9 +183,19 @@ input.name {
   width: 52px;
 }
 
+.field.inline.wide {
+  justify-content: space-between;
+}
+
+input.invalid {
+  border-color: var(--danger);
+  outline-color: var(--danger);
+}
+
 .stats {
   color: var(--muted);
   font-size: 12px;
+  margin: 6px 0 0;
 }
 
 .status {

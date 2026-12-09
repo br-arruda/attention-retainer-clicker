@@ -17,6 +17,20 @@
     </section>
 
     <section>
+      <h2>Settings</h2>
+      <label class="field inline wide">Click a button again
+        <select id="repeat">
+            <option value="0">right away</option>
+            <option value="30">after 30 s</option>
+            <option value="60">after 1 min</option>
+            <option value="300">after 5 min</option>
+            <option value="900">after 15 min</option>
+            <option value="once">once per page load</option>
+        </select>
+      </label>
+    </section>
+
+    <section>
       <h2>Rules</h2>
       <p id="empty" class="hint" hidden>No rules yet. Open a page with an annoying button and teach me.</p>
       <ul id="rules"></ul>
@@ -29,15 +43,26 @@
           <input type="text" data-field="name" class="name" aria-label="Rule name" />
           <button type="button" data-action="delete" class="ghost danger" title="Forget this rule">✕</button>
         </div>
-        <label class="field">URL pattern (* = anything)
+        <label class="field">URL pattern (* = anything, {a,b} = either, re: for regex)
           <input type="text" data-field="urlPattern" spellcheck="false" />
         </label>
         <div class="row small">
           <label class="field inline">Delay
             <input type="number" min="0" max="30" step="1" data-field="delaySeconds" /> s
           </label>
-          <span class="stats"></span>
+          <label class="field inline">Again
+            <select data-field="repeat">
+              <option value="global" data-global-label>global</option>
+              <option value="0">right away</option>
+              <option value="30">after 30 s</option>
+              <option value="60">after 1 min</option>
+              <option value="300">after 5 min</option>
+              <option value="900">after 15 min</option>
+              <option value="once">once per page load</option>
+            </select>
+          </label>
         </div>
+        <p class="stats"></p>
         <p class="status" hidden></p>
         <button type="button" data-action="grant" class="warn" hidden>Grant access to this site</button>
       </li>

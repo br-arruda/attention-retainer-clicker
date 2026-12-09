@@ -1,5 +1,7 @@
 (() => {
-  if (globalThis.ARC) return;
+  const hasExtensionContext = () => Boolean(globalThis.chrome?.runtime?.id);
+  // A copy left behind by an extension reload has lost its context and must be replaced.
+  if (globalThis.ARC?.hasExtensionContext()) return;
 
   const CLICKABLE = [
     'button',
@@ -146,17 +148,44 @@
     return Boolean(el.closest('form')?.querySelector('input[type="password"]'));
   }
 
+  const escapeRegExp = (text) => text.replace(/[.+?^${}()|[\]\\]/g, '\\$&');
+
   function globToRegExp(glob) {
-    const body = glob
-      .split('*')
-      .map((part) => part.replace(/[.+?^${}()|[\]\\]/g, '\\$&'))
-      .join('.*');
+    let body = '';
+    let braceDepth = 0;
+    for (const char of glob) {
+      if (char === '*') body += '.*';
+      else if (char === '{') {
+        braceDepth += 1;
+        body += '(?:';
+      } else if (char === '}' && braceDepth > 0) {
+        braceDepth -= 1;
+        body += ')';
+      } else if (char === ',' && braceDepth > 0) body += '|';
+      else body += escapeRegExp(char);
+    }
+    if (braceDepth !== 0) throw new SyntaxError(`Unclosed "{" in ${glob}`);
     return new RegExp(`^${body}$`);
+  }
+
+  const REGEX_PREFIX = 're:';
+
+  function patternToRegExp(pattern) {
+    return pattern.startsWith(REGEX_PREFIX) ? new RegExp(pattern.slice(REGEX_PREFIX.length)) : globToRegExp(pattern);
+  }
+
+  function isValidPattern(pattern) {
+    try {
+      patternToRegExp(pattern);
+      return Boolean(pattern.trim());
+    } catch {
+      return false;
+    }
   }
 
   function urlMatches(pattern, href) {
     try {
-      return globToRegExp(pattern).test(href.split('#')[0]);
+      return patternToRegExp(pattern).test(href.split('#')[0]);
     } catch {
       return false;
     }
@@ -322,9 +351,19 @@
     };
   }
 
+  const DEFAULT_SETTINGS = { repeat: 60 };
+
   async function loadState() {
-    const { rules = [], pausedUntil = 0 } = await chrome.storage.local.get(['rules', 'pausedUntil']);
-    return { rules, pausedUntil };
+    const { rules = [], pausedUntil = 0, settings = {} } = await chrome.storage.local.get([
+      'rules',
+      'pausedUntil',
+      'settings',
+    ]);
+    return { rules, pausedUntil, settings: { ...DEFAULT_SETTINGS, ...settings } };
+  }
+
+  function repeatFor(rule, settings) {
+    return rule.repeat === undefined || rule.repeat === 'global' ? settings.repeat : rule.repeat;
   }
 
   async function saveRule(rule) {
@@ -349,12 +388,16 @@
     isDenied,
     isVisible,
     urlMatches,
+    isValidPattern,
     globToRegExp,
     defaultPattern,
     describe,
     sitePattern,
     looksDynamic,
     ui: { toast, countdown, banner, highlightBox },
+    hasExtensionContext,
+    DEFAULT_SETTINGS,
+    repeatFor,
     loadState,
     saveRule,
     updateRule,

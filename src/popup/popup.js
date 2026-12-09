@@ -1,13 +1,19 @@
 const PAUSE_MS = 60 * 60 * 1000;
 
 const $ = (sel) => document.querySelector(sel);
-const { sitePattern, urlMatches } = globalThis.ARC;
+const { sitePattern, urlMatches, isValidPattern, loadState: getState } = globalThis.ARC;
 
 let currentTab = null;
 
-async function getState() {
-  const { rules = [], pausedUntil = 0 } = await chrome.storage.local.get(['rules', 'pausedUntil']);
-  return { rules, pausedUntil };
+const parseRepeat = (value) => (value === 'global' || value === 'once' ? value : Number(value));
+
+function repeatLabel(select, value) {
+  return [...select.options].find((o) => o.value === String(value))?.textContent ?? String(value);
+}
+
+async function setGlobalRepeat(value) {
+  const { settings } = await getState();
+  await chrome.storage.local.set({ settings: { ...settings, repeat: parseRepeat(value) } });
 }
 
 async function activeTab() {
@@ -68,7 +74,9 @@ function formatStats(rule) {
 }
 
 async function render() {
-  const [{ rules, pausedUntil }, tab] = await Promise.all([getState(), activeTab()]);
+  const [{ rules, pausedUntil, settings }, tab] = await Promise.all([getState(), activeTab()]);
+  const globalRepeat = $('#repeat');
+  globalRepeat.value = String(settings.repeat);
   currentTab = tab;
   const here = tab?.url || '';
 
@@ -97,13 +105,21 @@ async function render() {
       onThisPage.push({ rule, li });
     }
 
+    li.querySelector('[data-global-label]').textContent = `global (${repeatLabel(globalRepeat, settings.repeat)})`;
     for (const input of li.querySelectorAll('[data-field]')) {
       const field = input.dataset.field;
       if (input.type === 'checkbox') input.checked = Boolean(rule[field]);
+      else if (field === 'repeat') input.value = String(rule.repeat ?? 'global');
       else input.value = rule[field] ?? '';
       input.addEventListener('change', () => {
         let value = input.type === 'checkbox' ? input.checked : input.value;
         if (input.type === 'number') value = Math.min(30, Math.max(0, Number(value) || 0));
+        if (field === 'repeat') value = parseRepeat(value);
+        if (field === 'urlPattern' && !isValidPattern(value)) {
+          input.classList.add('invalid');
+          input.title = 'Invalid pattern, not saved';
+          return;
+        }
         patchRule(rule.id, { [field]: value });
       });
     }
@@ -155,6 +171,7 @@ async function diagnose(tabId, entries) {
 
 $('#teach').addEventListener('click', teach);
 $('#pause').addEventListener('click', setPause);
+$('#repeat').addEventListener('change', (e) => setGlobalRepeat(e.target.value));
 chrome.storage.onChanged.addListener((_changes, area) => {
   if (area === 'local') render();
 });

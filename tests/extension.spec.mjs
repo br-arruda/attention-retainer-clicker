@@ -1,4 +1,4 @@
-import { test, expect, startTeaching, getRules, countdown, toasts } from './extension.mjs';
+import { test, expect, startTeaching, getRules, patchAllRules, countdown, toasts } from './extension.mjs';
 
 const fixture = (name, query = '') => `/tests/fixtures/${name}.html${query}`;
 
@@ -69,10 +69,58 @@ test('clicks a modal that appears late, and again each time it comes back (sessi
   await startTeaching(sw, page);
   await page.getByRole('button', { name: 'Sign in' }).click();
   await expect(page.locator('#count')).toHaveText('1');
+  await patchAllRules(sw, { repeat: 0 });
 
   await page.goto(fixture('session', '?after=1500&again=1500'));
   await expect(page.locator('#count')).toHaveText('1', { timeout: 8000 });
   await expect(page.locator('#count')).toHaveText('2', { timeout: 8000 });
+});
+
+test('a button that re-renders after the click waits for the repeat interval (1 min by default)', async ({ page, sw }) => {
+  await page.goto(fixture('rerender'));
+  await startTeaching(sw, page);
+  await page.getByRole('button', { name: 'Register time' }).click();
+  await expect(page.locator('#count')).toHaveText('1');
+
+  await page.goto(fixture('rerender'));
+  await expect(page.locator('#count')).toHaveText('1', { timeout: 6000 });
+  await page.waitForTimeout(5000);
+  await expect(page.locator('#count')).toHaveText('1');
+
+  await patchAllRules(sw, { repeat: 0 });
+  await expect(page.locator('#count')).toHaveText('2', { timeout: 6000 });
+});
+
+test('"once per page load" clicks once until the page is loaded again', async ({ page, sw }) => {
+  await page.goto(fixture('rerender'));
+  await startTeaching(sw, page);
+  await page.getByRole('button', { name: 'Register time' }).click();
+  await sw.evaluate(() => chrome.storage.local.set({ settings: { repeat: 'once' } }));
+
+  await page.goto(fixture('rerender'));
+  await expect(page.locator('#count')).toHaveText('1', { timeout: 6000 });
+  await page.waitForTimeout(5000);
+  await expect(page.locator('#count')).toHaveText('1');
+
+  await page.reload();
+  await expect(page.locator('#count')).toHaveText('1', { timeout: 6000 });
+});
+
+test('tabs opened before an install or update get the runner without a reload', async ({ page, sw, context }) => {
+  await sw.evaluate(() => chrome.scripting.unregisterContentScripts());
+  await page.goto(fixture('sso'));
+  await startTeaching(sw, page);
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await expect(page).toHaveURL(/done\.html/);
+
+  await page.goto(fixture('sso'));
+  await page.waitForTimeout(3000);
+  await expect(page).toHaveURL(/sso\.html/);
+
+  const popup = await context.newPage();
+  await popup.goto(`chrome-extension://${new URL(sw.url()).host}/src/popup/popup.html`);
+  await popup.evaluate(() => chrome.runtime.sendMessage({ type: 'sync' }));
+  await expect(page).toHaveURL(/done\.html/, { timeout: 6000 });
 });
 
 test('popup tells whether the button is on the current page', async ({ page, sw }) => {

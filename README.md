@@ -22,15 +22,38 @@ moving instead of waiting for you to remember why that tab is open.
 3. On any page matching the rule, the extension watches for the button for as long as the tab is open. Slow
    pages are fine, and so is a modal that pops up hours later, like "Your session has expired" on a dashboard
    left open. When the button shows up it gets a 2 second countdown and a click. Press **Esc** or **Cancel** to
-   stop it. Each appearance gets one click: if the button stays on screen it is not clicked again, if it goes
-   away and comes back it is. For links, the countdown also shows the destination host, so you can see where
-   you are going.
+   stop it. For links, the countdown also shows the destination host, so you can see where you are going.
 
-Rules live in the popup, where you can rename them, edit the URL pattern (`*` matches anything), change the
-delay, switch them off, delete them or pause everything for an hour. Rules that match the current tab also say
-whether their button is on the page right now, which helps when a rule does not fire.
+Rules live in the popup, where you can rename them, edit the URL pattern, change the delay, switch them off,
+delete them or pause everything for an hour. Rules that match the current tab also say whether their button is
+on the page right now, which helps when a rule does not fire.
 
 ![Popup with the list of rules](docs/popup.png)
+
+### URL patterns
+
+| Pattern | Matches |
+|---|---|
+| `https://github.com/orgs/*/sso*` | `*` is anything, including nothing |
+| `https://github.com/orgs/{org-a,org-b,org-c}/sso*` | `{a,b,c}` is one of the listed values |
+| `re:^https://github.com/orgs/(org-a\|org-b)/sso` | `re:` takes a regular expression, no need to escape `/` |
+
+A pattern that does not compile turns red in the popup and is not saved.
+
+### Clicking again
+
+A button is clicked once per appearance: if it stays on screen it is not clicked again. When it goes away and
+comes back (a page that re-renders after the click, a modal that returns), the rule waits for the repeat
+interval before clicking again. The global setting in the popup defaults to **after 1 min**, and each rule can
+override it:
+
+- **right away**, **after 30 s**, **after 1 min**, **after 5 min**, **after 15 min**
+- **once per page load**: never again until the page is loaded again
+
+### After updating the extension
+
+Tabs that were already open get the new version right away, no reload needed. If a rule still does not fire,
+open the popup on that tab and read the status line of the rule.
 
 ## Examples
 

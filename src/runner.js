@@ -8,28 +8,45 @@
 
   let rules = [];
   let pausedUntil = 0;
+  let settings = { ...ARC.DEFAULT_SETTINGS };
   let busy = false;
   let scheduled = false;
+  let observer = null;
+  let heartbeat = null;
+  const firedOnThisPageLoad = new Set();
 
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-  function recentFires(id) {
+  function firesInSession(id) {
     try {
-      const list = JSON.parse(sessionStorage.getItem(`arc:${id}`) || '[]');
-      return list.filter((t) => Date.now() - t < LOOP_WINDOW_MS);
+      return JSON.parse(sessionStorage.getItem(`arc:${id}`) || '[]');
     } catch {
       return [];
     }
   }
 
+  function recentFires(id) {
+    return firesInSession(id).filter((t) => Date.now() - t < LOOP_WINDOW_MS);
+  }
+
   function recordFire(id) {
     try {
-      const list = recentFires(id);
-      list.push(Date.now());
+      const list = [...recentFires(id), Date.now()];
       sessionStorage.setItem(`arc:${id}`, JSON.stringify(list));
     } catch {
       /* sessionStorage can be blocked by site policy, the loop guard is best effort */
     }
+  }
+
+  // The stored timestamp can lose the race against a navigating click, the session copy cannot.
+  function lastFiredAt(rule) {
+    return Math.max(rule.lastFiredAt || 0, ...firesInSession(rule.id));
+  }
+
+  function mayFireAgain(rule) {
+    const repeat = ARC.repeatFor(rule, settings);
+    if (repeat === 'once') return !firedOnThisPageLoad.has(rule.id);
+    return Date.now() - lastFiredAt(rule) >= Number(repeat) * 1000;
   }
 
   function destinationOf(el) {
@@ -44,7 +61,7 @@
   async function fire(rule, el) {
     const label = rule.name || ARC.describe(rule.target);
     const ok = await ARC.ui.countdown({ label, dest: destinationOf(el), seconds: rule.delaySeconds ?? 2 });
-    if (!ok || ARC.teaching || Date.now() < pausedUntil) return;
+    if (!ok || ARC.teaching || Date.now() < pausedUntil || !ARC.hasExtensionContext()) return;
 
     let target = el;
     if (!ARC.isVisible(target)) {
@@ -57,6 +74,7 @@
     }
 
     recordFire(rule.id);
+    firedOnThisPageLoad.add(rule.id);
     ARC.ui.toast(`Clicked "${label}"`);
     // Clicking may navigate away, so the stats write goes first.
     await Promise.race([
@@ -66,8 +84,17 @@
     target.click();
   }
 
+  function stop() {
+    observer?.disconnect();
+    clearInterval(heartbeat);
+  }
+
   async function tick() {
     scheduled = false;
+    if (!ARC.hasExtensionContext()) {
+      stop();
+      return;
+    }
     if (busy || ARC.teaching || Date.now() < pausedUntil) return;
     const href = location.href.split('#')[0];
 
@@ -81,7 +108,7 @@
         ARC.clickedWhileVisible.delete(key);
         continue;
       }
-      if (ARC.clickedWhileVisible.has(key)) continue;
+      if (ARC.clickedWhileVisible.has(key) || !mayFireAgain(rule)) continue;
       ARC.clickedWhileVisible.add(key);
 
       if (ARC.isDenied(result.el)) continue;
@@ -107,22 +134,24 @@
   }
 
   async function start() {
-    ({ rules, pausedUntil } = await ARC.loadState());
+    ({ rules, pausedUntil, settings } = await ARC.loadState());
     chrome.storage.onChanged.addListener((changes, area) => {
       if (area !== 'local') return;
       if (changes.rules) rules = changes.rules.newValue || [];
       if (changes.pausedUntil) pausedUntil = changes.pausedUntil.newValue || 0;
+      if (changes.settings) settings = { ...ARC.DEFAULT_SETTINGS, ...changes.settings.newValue };
       schedule();
     });
 
-    new MutationObserver(schedule).observe(document.documentElement, {
+    observer = new MutationObserver(schedule);
+    observer.observe(document.documentElement, {
       childList: true,
       subtree: true,
       attributes: true,
       attributeFilter: ['class', 'style', 'hidden', 'disabled', 'aria-hidden'],
     });
-    // Single-page apps can change the URL without touching the DOM.
-    setInterval(schedule, 1000);
+    // Single-page apps can change the URL without touching the DOM, and cooldowns expire silently.
+    heartbeat = setInterval(schedule, 1000);
     schedule();
   }
 
