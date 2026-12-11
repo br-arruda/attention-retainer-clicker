@@ -59,6 +59,19 @@ override it:
 Tabs that were already open get the new version right away, no reload needed. If a rule still does not fire,
 open the popup on that tab and read the status line of the rule.
 
+### When it looks stuck
+
+**Run rules now** in the popup brings the extension back to life on the current tab and runs the rules of that
+page immediately, past the repeat interval. The usual countdown, the destructive-button block and the duplicate
+check still apply. If a rule whose button is on screen already ran and is still within its interval, the popup
+asks before running it again:
+
+![Popup asking before running a rule again](docs/run-again.png)
+
+The status line of each rule on the current tab updates every second while the popup is open and says why it is
+not clicking: button not on the page, more than one match, already clicked and waiting for the button to leave,
+or the seconds left in the repeat interval.
+
 ## Examples
 
 | Page | What you teach |

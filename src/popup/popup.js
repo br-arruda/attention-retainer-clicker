@@ -1,4 +1,5 @@
 const PAUSE_MS = 60 * 60 * 1000;
+const RUNNER_FILES = ['src/lib/core.js', 'src/runner.js'];
 
 const $ = (sel) => document.querySelector(sel);
 const { sitePattern, urlMatches, isValidPattern, loadState: getState } = globalThis.ARC;
@@ -17,6 +18,9 @@ async function setGlobalRepeat(value) {
 }
 
 async function activeTab() {
+  // Opened as a regular page (tests, debugging), the popup is itself the active tab.
+  const tabParam = new URLSearchParams(location.search).get('tab');
+  if (tabParam) return chrome.tabs.get(Number(tabParam));
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
   return tab;
 }
@@ -101,6 +105,9 @@ async function render() {
   if (!isWebPage(here)) $('#teach-hint').textContent = 'Open a regular web page to teach a click.';
 
   const matchesHere = (r) => urlMatches(r.urlPattern, here);
+  const runNowBtn = $('#run-now');
+  runNowBtn.disabled = !isWebPage(here) || !rules.some((r) => r.enabled && matchesHere(r));
+  runNowBtn.title = runNowBtn.disabled ? 'No enabled rule matches this page' : '';
   const sorted = [...rules].sort((a, b) => Number(matchesHere(b)) - Number(matchesHere(a)) || b.createdAt - a.createdAt);
 
   const list = $('#rules');
@@ -149,41 +156,135 @@ async function render() {
     }
     list.appendChild(li);
   }
-  if (tab && onThisPage.length) diagnose(tab.id, onThisPage);
+  liveStatus = tab && onThisPage.length ? { tabId: tab.id, entries: onThisPage } : null;
+  if (liveStatus) diagnose(liveStatus.tabId, liveStatus.entries);
 }
 
-const STATUS_TEXT = {
-  found: ['found', 'On this page: button found'],
-  ambiguous: ['problem', 'On this page: more than one matching button, so I will not click. Teach it again.'],
-  missing: ['', 'On this page: button not showing right now. I keep watching while the tab is open.'],
-  'no-runner': ['problem', 'Not running in this tab yet. Reload the page.'],
-};
+let liveStatus = null;
+const STATUS_REFRESH_MS = 1000;
+
+const STATUS_RANK = ['found', 'ambiguous', 'missing'];
+
+// Each frame runs its own runner, so a rule's state is the best one any frame reports.
+async function inspectTab(tabId) {
+  for (let attempt = 0; attempt < 10; attempt += 1) {
+    const frames = await chrome.scripting.executeScript({
+      target: { tabId, allFrames: true },
+      func: () => globalThis.ARC?.inspectRules?.() ?? null,
+    });
+    const reports = frames.map((f) => f.result).filter(Boolean);
+    if (reports.length) {
+      const byId = new Map();
+      for (const state of reports.flat()) {
+        const known = byId.get(state.id);
+        if (!known || STATUS_RANK.indexOf(state.status) < STATUS_RANK.indexOf(known.status)) byId.set(state.id, state);
+      }
+      return byId;
+    }
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  return null;
+}
+
+function hasAlreadyRun(state) {
+  return state.status === 'found' && (state.alreadyClicked || state.usedOncePerPage || state.waitMs > 0);
+}
+
+function describeState(state) {
+  if (!state) return ['problem', 'Not running in this tab. Press "Run rules now".'];
+  if (state.status === 'ambiguous') return ['problem', 'On this page: more than one matching button, so I will not click. Teach it again.'];
+  if (state.status === 'missing') return ['', 'On this page: button not showing right now. I keep watching while the tab is open.'];
+  if (state.alreadyClicked) return ['', 'On this page: already clicked, waiting for the button to leave.'];
+  if (state.usedOncePerPage) return ['', 'On this page: already clicked once on this page load.'];
+  if (state.waitMs > 0) return ['', `On this page: button found, can click again in ${Math.ceil(state.waitMs / 1000)} s.`];
+  return ['found', 'On this page: button found.'];
+}
+
+function waitReason(state) {
+  if (state.alreadyClicked) return 'already clicked, waiting for the button to leave';
+  if (state.usedOncePerPage) return 'already clicked once on this page load';
+  return `can run again in ${Math.ceil(state.waitMs / 1000)} s`;
+}
 
 async function diagnose(tabId, entries) {
-  let frames;
+  let states;
   try {
-    frames = await chrome.scripting.executeScript({
-      target: { tabId, allFrames: true },
-      func: (fps) => fps.map((fp) => (globalThis.ARC ? globalThis.ARC.findTarget(fp).status : 'no-runner')),
-      args: [entries.map((e) => e.rule.target)],
-    });
+    states = await inspectTab(tabId);
   } catch {
     return;
   }
-  const rank = ['found', 'ambiguous', 'missing', 'no-runner'];
-  entries.forEach(({ li }, i) => {
-    const statuses = frames.map((f) => f.result?.[i]).filter(Boolean);
-    const best = rank.find((s) => statuses.includes(s));
-    if (!best) return;
-    const [kind, text] = STATUS_TEXT[best];
+  for (const { rule, li } of entries) {
+    const [kind, text] = describeState(states?.get(rule.id));
     const el = li.querySelector('.status');
     el.className = `status ${kind}`;
     el.textContent = text;
     el.hidden = false;
-  });
+  }
 }
 
+function showRunHint(text) {
+  const hint = $('#run-hint');
+  hint.textContent = text;
+  hint.hidden = false;
+}
+
+async function forceRun(tabId, ruleIds) {
+  await chrome.scripting.executeScript({
+    target: { tabId, allFrames: true },
+    func: (ids) => globalThis.ARC?.forceRun?.(ids),
+    args: [ruleIds],
+  });
+  window.close();
+}
+
+function askToRunAgain(tabId, recent, ruleIds) {
+  const list = $('#run-recent');
+  list.replaceChildren(
+    ...recent.map((state) => {
+      const li = document.createElement('li');
+      li.textContent = `"${state.name}" (${waitReason(state)})`;
+      return li;
+    }),
+  );
+  $('#run-again').onclick = () => forceRun(tabId, ruleIds);
+  $('#run-cancel').onclick = () => {
+    $('#run-confirm').hidden = true;
+  };
+  $('#run-confirm').hidden = false;
+}
+
+async function runNow() {
+  const tab = currentTab;
+  $('#run-hint').hidden = true;
+  const { pausedUntil } = await getState();
+  if (Date.now() < pausedUntil) {
+    showRunHint('Paused. Resume first, then run again.');
+    return;
+  }
+  let states;
+  try {
+    await chrome.scripting.executeScript({ target: { tabId: tab.id, allFrames: true }, files: RUNNER_FILES });
+    states = await inspectTab(tab.id);
+  } catch {
+    showRunHint('No access to this site. Use "Grant access" on its rule.');
+    return;
+  }
+  if (!states?.size) {
+    showRunHint('No rule matches this page.');
+    return;
+  }
+  const ruleIds = [...states.keys()];
+  const recent = [...states.values()].filter(hasAlreadyRun);
+  if (recent.length) askToRunAgain(tab.id, recent, ruleIds);
+  else await forceRun(tab.id, ruleIds);
+}
+
+setInterval(() => {
+  if (liveStatus) diagnose(liveStatus.tabId, liveStatus.entries);
+}, STATUS_REFRESH_MS);
+
 $('#teach').addEventListener('click', teach);
+$('#run-now').addEventListener('click', runNow);
 $('#pause').addEventListener('click', setPause);
 $('#repeat').addEventListener('change', (e) => setGlobalRepeat(e.target.value));
 chrome.storage.onChanged.addListener((_changes, area) => {

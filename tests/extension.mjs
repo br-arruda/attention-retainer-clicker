@@ -52,6 +52,13 @@ export async function getRules(sw) {
   return sw.evaluate(async () => (await chrome.storage.local.get('rules')).rules || []);
 }
 
+export async function openPopupFor(context, sw, page) {
+  const tabId = await sw.evaluate(async (url) => (await chrome.tabs.query({})).find((t) => t.url === url).id, page.url());
+  const popup = await context.newPage();
+  await popup.goto(`chrome-extension://${new URL(sw.url()).host}/src/popup/popup.html?tab=${tabId}`);
+  return popup;
+}
+
 export async function patchAllRules(sw, patch) {
   await sw.evaluate(async (p) => {
     const { rules = [] } = await chrome.storage.local.get('rules');

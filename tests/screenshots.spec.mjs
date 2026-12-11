@@ -1,4 +1,4 @@
-import { test, expect, startTeaching, countdown } from './extension.mjs';
+import { test, expect, startTeaching, countdown, openPopupFor } from './extension.mjs';
 
 test.skip(!process.env.SHOTS, 'screenshots only on demand');
 
@@ -27,4 +27,16 @@ test('shots', async ({ page, sw, context, baseURL }) => {
   await popup.goto(`chrome-extension://${id}/src/popup/popup.html`);
   await popup.waitForTimeout(500);
   await popup.screenshot({ path: 'docs/popup.png' });
+
+  await page.goto('/tests/fixtures/rerender.html');
+  await startTeaching(sw, page);
+  await page.getByRole('button', { name: 'Register time' }).click();
+  await page.goto('/tests/fixtures/rerender.html');
+  await expect(page.locator('#count')).toHaveText('1', { timeout: 6000 });
+  await page.getByRole('button', { name: 'Register time' }).waitFor();
+  const runNowPopup = await openPopupFor(context, sw, page);
+  await runNowPopup.setViewportSize({ width: 380, height: 300 });
+  await runNowPopup.getByRole('button', { name: 'Run rules now' }).click();
+  await expect(runNowPopup.locator('#run-confirm')).toBeVisible();
+  await runNowPopup.screenshot({ path: 'docs/run-again.png' });
 });

@@ -6,6 +6,7 @@
   const LOOP_LIMIT = 3;
   const LOOP_WINDOW_MS = 60_000;
   const SAFETY_POLL_MS = 2000;
+  const FORCE_WINDOW_MS = 15_000;
 
   let rules = [];
   let pausedUntil = 0;
@@ -18,6 +19,7 @@
   let wakeTime = Infinity;
   const listeners = new AbortController();
   const firedOnThisPageLoad = new Set();
+  const forcedUntil = new Map();
 
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -116,12 +118,11 @@
       wakeAt(pausedUntil);
       return;
     }
-    const href = location.href.split('#')[0];
+    const href = currentHref();
     const ruleByElement = new Map();
     let next = null;
 
-    for (const rule of rules) {
-      if (!rule.enabled || !ARC.urlMatches(rule.urlPattern, href)) continue;
+    for (const rule of rulesForThisPage()) {
       const key = `${href}|${rule.id}`;
       const result = ARC.findTarget(rule.target);
 
@@ -137,13 +138,17 @@
       }
       ruleByElement.set(result.el, rule);
 
-      if (next || ARC.clickedWhileVisible.has(key)) continue;
+      if (next || ARC.isDenied(result.el)) continue;
+      if (isForced(rule)) {
+        next = { rule, el: result.el, key };
+        continue;
+      }
+      if (ARC.clickedWhileVisible.has(key)) continue;
       const allowedAt = nextAllowedAt(rule);
       if (Date.now() < allowedAt) {
         wakeAt(allowedAt);
         continue;
       }
-      if (ARC.isDenied(result.el)) continue;
       if (recentFires(rule.id).length >= LOOP_LIMIT) {
         ARC.clickedWhileVisible.add(key);
         ARC.ui.toast(`Skipped "${rule.name}": it already fired ${LOOP_LIMIT} times in the last minute`, 5000);
@@ -154,6 +159,7 @@
 
     if (!next) return;
     ARC.clickedWhileVisible.add(next.key);
+    forcedUntil.delete(next.rule.id);
     busy = true;
     try {
       await fire(next.rule, next.el);
@@ -161,6 +167,37 @@
       busy = false;
       schedule();
     }
+  }
+
+  const currentHref = () => location.href.split('#')[0];
+
+  function rulesForThisPage() {
+    const href = currentHref();
+    return rules.filter((rule) => rule.enabled && ARC.urlMatches(rule.urlPattern, href));
+  }
+
+  function isForced(rule) {
+    return (forcedUntil.get(rule.id) ?? 0) > Date.now();
+  }
+
+  function inspectRules() {
+    const href = currentHref();
+    return rulesForThisPage().map((rule) => {
+      const allowedAt = nextAllowedAt(rule);
+      return {
+        id: rule.id,
+        name: rule.name,
+        status: ARC.findTarget(rule.target).status,
+        alreadyClicked: ARC.clickedWhileVisible.has(`${href}|${rule.id}`),
+        usedOncePerPage: !Number.isFinite(allowedAt),
+        waitMs: Number.isFinite(allowedAt) ? Math.max(0, allowedAt - Date.now()) : 0,
+      };
+    });
+  }
+
+  function forceRun(ruleIds) {
+    for (const id of ruleIds) forcedUntil.set(id, Date.now() + FORCE_WINDOW_MS);
+    schedule();
   }
 
   function markDuplicate(rule, owner) {
@@ -177,6 +214,8 @@
 
   async function start() {
     ({ rules, pausedUntil, settings } = await ARC.loadState());
+    ARC.inspectRules = inspectRules;
+    ARC.forceRun = forceRun;
     chrome.storage.onChanged.addListener((changes, area) => {
       if (area !== 'local') return;
       if (changes.rules) rules = changes.rules.newValue || [];

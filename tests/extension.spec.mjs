@@ -1,4 +1,4 @@
-import { test, expect, startTeaching, getRules, patchAllRules, countdown, toasts } from './extension.mjs';
+import { test, expect, startTeaching, getRules, patchAllRules, openPopupFor, countdown, toasts } from './extension.mjs';
 
 const fixture = (name, query = '') => `/tests/fixtures/${name}.html${query}`;
 
@@ -176,6 +176,48 @@ test('tabs opened before an install or update get the runner without a reload', 
   await popup.goto(`chrome-extension://${new URL(sw.url()).host}/src/popup/popup.html`);
   await popup.evaluate(() => chrome.runtime.sendMessage({ type: 'sync' }));
   await expect(page).toHaveURL(/done\.html/, { timeout: 6000 });
+});
+
+test('"Run rules now" brings back a runner the tab lost and clicks right away', async ({ page, sw, context }) => {
+  await sw.evaluate(() => chrome.scripting.unregisterContentScripts());
+  await page.goto(fixture('sso'));
+  await startTeaching(sw, page);
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await expect(page).toHaveURL(/done\.html/);
+
+  await page.goto(fixture('sso'));
+  await page.waitForTimeout(3000);
+  await expect(page).toHaveURL(/sso\.html/);
+
+  const popup = await openPopupFor(context, sw, page);
+  await expect(popup.locator('.rule.here .status')).toContainText('Not running in this tab');
+  await popup.getByRole('button', { name: 'Run rules now' }).click();
+  await expect(page).toHaveURL(/done\.html/, { timeout: 6000 });
+});
+
+test('"Run rules now" asks before clicking again a button that already ran', async ({ page, sw, context }) => {
+  await page.goto(fixture('rerender'));
+  await startTeaching(sw, page);
+  await page.getByRole('button', { name: 'Register time' }).click();
+
+  await page.goto(fixture('rerender'));
+  await expect(page.locator('#count')).toHaveText('1', { timeout: 6000 });
+  await page.getByRole('button', { name: 'Register time' }).waitFor();
+
+  const popup = await openPopupFor(context, sw, page);
+  await expect(popup.locator('.rule.here .status')).toContainText('can click again in');
+  await popup.getByRole('button', { name: 'Run rules now' }).click();
+  await expect(popup.locator('#run-confirm')).toBeVisible();
+  await expect(popup.locator('#run-recent')).toContainText('"Register time" (can run again in');
+
+  await popup.getByRole('button', { name: 'Cancel' }).click();
+  await expect(popup.locator('#run-confirm')).toBeHidden();
+  await page.waitForTimeout(3000);
+  await expect(page.locator('#count')).toHaveText('1');
+
+  await popup.getByRole('button', { name: 'Run rules now' }).click();
+  await popup.getByRole('button', { name: 'Run again' }).click();
+  await expect(page.locator('#count')).toHaveText('2', { timeout: 6000 });
 });
 
 test('popup tells whether the button is on the current page', async ({ page, sw }) => {

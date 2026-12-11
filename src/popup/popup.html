@@ -14,6 +14,16 @@
     <section class="teach">
       <button id="teach" type="button" class="primary">Teach a click on this page</button>
       <p id="teach-hint" class="hint">Then click the button you want me to press next time.</p>
+      <button id="run-now" type="button" class="secondary">Run rules now</button>
+      <div id="run-confirm" class="confirm" hidden>
+        <p>Already ran recently, running again will click these:</p>
+        <ul id="run-recent"></ul>
+        <div class="row">
+          <button id="run-again" type="button" class="primary">Run again</button>
+          <button id="run-cancel" type="button">Cancel</button>
+        </div>
+      </div>
+      <p id="run-hint" class="hint" hidden></p>
     </section>
 
     <section>
