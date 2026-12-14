@@ -34,6 +34,11 @@ look alike are never flagged, only rules that actually collided on a real page.
 
 ![Popup with the list of rules](docs/popup.png)
 
+**Full view** opens the same panel in a tab, with room for the whole URL patterns and many rules side by side.
+It stays tied to the tab it was opened from: Teach and Run rules now act on that tab and bring it to the front.
+
+![Full view with rules side by side](docs/full-view.png)
+
 ### URL patterns
 
 | Pattern | Matches |
@@ -43,6 +48,27 @@ look alike are never flagged, only rules that actually collided on a real page.
 | `re:^https://github.com/orgs/(org-a\|org-b)/sso` | `re:` takes a regular expression, no need to escape `/` |
 
 A pattern that does not compile turns red in the popup and is not saved.
+
+Teaching suggests a pattern from the page address, with ids turned into `*`. Okta and GitHub get wider
+suggestions, because the same prompt shows up for every app, org and repo:
+
+| Page taught | Suggested pattern |
+|---|---|
+| `https://acme.okta.com/app/githubcloud/exk2b0qlgvfhZIU6v697/sso/saml?…` | `https://acme.okta.com/app/githubcloud/*/sso/saml*` |
+| `https://github.com/orgs/acme/sso?…` | `https://github.com/orgs/*/sso*` |
+| `https://github.com/acme/infra/pull/123/changes` | `https://github.com/*/*/pull*` |
+
+### Recognizing the button
+
+By default a button is recognized by its text, its `aria-label`, its id and test attributes such as `data-se`,
+`data-testid` or `name`. Some sites render the same button with different test attributes on different screens.
+Okta shows "Back to sign in" with `data-se="cancel"` on one screen and `data-se="go-back"` on another. For those,
+**text only** treats ids and test attributes as hints: the text and the `aria-label` still have to match, so a
+look-alike "Select" for another sign-in factor is never picked.
+
+The global setting **Recognize a button by** defaults to **text and attributes**, Okta defaults to **text only**,
+and each rule can override both with **Match**. When a button with the same text is on the page but an
+attribute keeps it from matching, the status line of the rule names the attribute and the two values.
 
 ### Clicking again
 
@@ -67,6 +93,8 @@ check still apply. If a rule whose button is on screen already ran and is still 
 asks before running it again:
 
 ![Popup asking before running a rule again](docs/run-again.png)
+
+If no enabled rule matches the page, the popup shows the address it checked, so a pattern can be fixed against it.
 
 The status line of each rule on the current tab updates every second while the popup is open and says why it is
 not clicking: button not on the page, more than one match, already clicked and waiting for the button to leave,

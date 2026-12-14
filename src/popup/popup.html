@@ -8,7 +8,10 @@
   <body>
     <header>
       <h1>Attention Retainer Clicker</h1>
-      <button id="pause" type="button" class="ghost"></button>
+      <div class="row">
+        <button id="full-view" type="button" class="ghost" title="Open this panel in a tab">Full view</button>
+        <button id="pause" type="button" class="ghost"></button>
+      </div>
     </header>
 
     <section class="teach">
@@ -36,6 +39,12 @@
             <option value="300">after 5 min</option>
             <option value="900">after 15 min</option>
             <option value="once">once per page load</option>
+        </select>
+      </label>
+      <label class="field inline wide">Recognize a button by
+        <select id="matching">
+          <option value="exact">text and attributes</option>
+          <option value="text">text only</option>
         </select>
       </label>
     </section>
@@ -69,6 +78,13 @@
               <option value="300">after 5 min</option>
               <option value="900">after 15 min</option>
               <option value="once">once per page load</option>
+            </select>
+          </label>
+          <label class="field inline">Match
+            <select data-field="matching">
+              <option value="default" data-default-matching-label>default</option>
+              <option value="exact">text and attributes</option>
+              <option value="text">text only</option>
             </select>
           </label>
         </div>

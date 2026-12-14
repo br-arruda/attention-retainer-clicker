@@ -39,4 +39,11 @@ test('shots', async ({ page, sw, context, baseURL }) => {
   await runNowPopup.getByRole('button', { name: 'Run rules now' }).click();
   await expect(runNowPopup.locator('#run-confirm')).toBeVisible();
   await runNowPopup.screenshot({ path: 'docs/run-again.png' });
+
+  const tabId = new URL(runNowPopup.url()).searchParams.get('tab');
+  const full = await context.newPage();
+  await full.setViewportSize({ width: 1100, height: 620 });
+  await full.goto(`chrome-extension://${id}/src/popup/popup.html?view=full&tab=${tabId}`);
+  await full.waitForTimeout(1500);
+  await full.screenshot({ path: 'docs/full-view.png' });
 });

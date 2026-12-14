@@ -2,7 +2,9 @@ const PAUSE_MS = 60 * 60 * 1000;
 const RUNNER_FILES = ['src/lib/core.js', 'src/runner.js'];
 
 const $ = (sel) => document.querySelector(sel);
-const { sitePattern, urlMatches, isValidPattern, loadState: getState } = globalThis.ARC;
+const { sitePattern, urlMatches, isValidPattern, defaultMatching, loadState: getState } = globalThis.ARC;
+const params = new URLSearchParams(location.search);
+const isFullView = params.get('view') === 'full';
 
 let currentTab = null;
 
@@ -12,18 +14,41 @@ function repeatLabel(select, value) {
   return [...select.options].find((o) => o.value === String(value))?.textContent ?? String(value);
 }
 
-async function setGlobalRepeat(value) {
+async function patchSettings(patch) {
   const { settings } = await getState();
-  await chrome.storage.local.set({ settings: { ...settings, repeat: parseRepeat(value) } });
+  await chrome.storage.local.set({ settings: { ...settings, ...patch } });
 }
 
+const MATCHING_LABELS = { exact: 'text and attributes', text: 'text only' };
+
 async function activeTab() {
-  // Opened as a regular page (tests, debugging), the popup is itself the active tab.
-  const tabParam = new URLSearchParams(location.search).get('tab');
+  // Opened as a regular page (full view, tests), the popup is itself the active tab.
+  const tabParam = params.get('tab');
   if (tabParam) return chrome.tabs.get(Number(tabParam));
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
   return tab;
 }
+
+// The full view outlives the action, so it hands focus back to the page instead of closing.
+async function backToPage() {
+  if (!isFullView) {
+    window.close();
+    return;
+  }
+  await chrome.tabs.update(currentTab.id, { active: true });
+  await chrome.windows.update(currentTab.windowId, { focused: true });
+}
+
+function openFullView() {
+  const url = chrome.runtime.getURL(`src/popup/popup.html?view=full&tab=${currentTab.id}`);
+  chrome.tabs.create({ url, index: currentTab.index + 1, windowId: currentTab.windowId });
+  window.close();
+}
+
+const pageAddress = (href) => {
+  const u = new URL(href);
+  return `${u.origin}${u.pathname}`;
+};
 
 function isWebPage(url) {
   return /^https?:\/\//.test(url || '');
@@ -44,7 +69,7 @@ async function teach() {
     target: { tabId: tab.id },
     files: ['src/lib/core.js', 'src/teach.js'],
   });
-  window.close();
+  await backToPage();
 }
 
 async function setPause() {
@@ -92,6 +117,8 @@ async function render() {
   const [{ rules, pausedUntil, settings }, tab] = await Promise.all([getState(), activeTab()]);
   const globalRepeat = $('#repeat');
   globalRepeat.value = String(settings.repeat);
+  $('#matching').value = settings.matching;
+  $('#full-view').hidden = isFullView || !tab;
   currentTab = tab;
   const here = tab?.url || '';
 
@@ -106,8 +133,7 @@ async function render() {
 
   const matchesHere = (r) => urlMatches(r.urlPattern, here);
   const runNowBtn = $('#run-now');
-  runNowBtn.disabled = !isWebPage(here) || !rules.some((r) => r.enabled && matchesHere(r));
-  runNowBtn.title = runNowBtn.disabled ? 'No enabled rule matches this page' : '';
+  runNowBtn.disabled = !isWebPage(here);
   const sorted = [...rules].sort((a, b) => Number(matchesHere(b)) - Number(matchesHere(a)) || b.createdAt - a.createdAt);
 
   const list = $('#rules');
@@ -124,10 +150,13 @@ async function render() {
     }
 
     li.querySelector('[data-global-label]').textContent = `global (${repeatLabel(globalRepeat, settings.repeat)})`;
+    const siteDefault = defaultMatching(settings, rule.origin || rule.urlPattern);
+    li.querySelector('[data-default-matching-label]').textContent = `default (${MATCHING_LABELS[siteDefault]})`;
     for (const input of li.querySelectorAll('[data-field]')) {
       const field = input.dataset.field;
       if (input.type === 'checkbox') input.checked = Boolean(rule[field]);
       else if (field === 'repeat') input.value = String(rule.repeat ?? 'global');
+      else if (field === 'matching') input.value = rule.matching ?? 'default';
       else input.value = rule[field] ?? '';
       input.addEventListener('change', () => {
         let value = input.type === 'checkbox' ? input.checked : input.value;
@@ -138,8 +167,8 @@ async function render() {
           input.title = 'Invalid pattern, not saved';
           return;
         }
-        // A new pattern may stop the overlap, so the next real collision decides again.
-        const clearDuplicate = field === 'urlPattern' ? { duplicateOf: null } : {};
+        // A new pattern or matching may stop the overlap, so the next real collision decides again.
+        const clearDuplicate = field === 'urlPattern' || field === 'matching' ? { duplicateOf: null } : {};
         patchRule(rule.id, { [field]: value, ...clearDuplicate });
       });
     }
@@ -193,11 +222,17 @@ function hasAlreadyRun(state) {
 function describeState(state) {
   if (!state) return ['problem', 'Not running in this tab. Press "Run rules now".'];
   if (state.status === 'ambiguous') return ['problem', 'On this page: more than one matching button, so I will not click. Teach it again.'];
+  if (state.status === 'missing' && state.miss) return ['problem', missText(state.miss)];
   if (state.status === 'missing') return ['', 'On this page: button not showing right now. I keep watching while the tab is open.'];
   if (state.alreadyClicked) return ['', 'On this page: already clicked, waiting for the button to leave.'];
   if (state.usedOncePerPage) return ['', 'On this page: already clicked once on this page load.'];
   if (state.waitMs > 0) return ['', `On this page: button found, can click again in ${Math.ceil(state.waitMs / 1000)} s.`];
   return ['found', 'On this page: button found.'];
+}
+
+function missText({ attr, found, expected, relaxable }) {
+  const seen = `On this page: a button with the same text has ${attr}="${found}", the rule expects "${expected}".`;
+  return relaxable ? `${seen} Set Match to "text only" to accept it.` : `${seen} It does something else, so I leave it alone.`;
 }
 
 function waitReason(state) {
@@ -234,7 +269,7 @@ async function forceRun(tabId, ruleIds) {
     func: (ids) => globalThis.ARC?.forceRun?.(ids),
     args: [ruleIds],
   });
-  window.close();
+  await backToPage();
 }
 
 function askToRunAgain(tabId, recent, ruleIds) {
@@ -256,9 +291,13 @@ function askToRunAgain(tabId, recent, ruleIds) {
 async function runNow() {
   const tab = currentTab;
   $('#run-hint').hidden = true;
-  const { pausedUntil } = await getState();
+  const { pausedUntil, rules } = await getState();
   if (Date.now() < pausedUntil) {
     showRunHint('Paused. Resume first, then run again.');
+    return;
+  }
+  if (!rules.some((r) => r.enabled && urlMatches(r.urlPattern, tab.url))) {
+    showRunHint(`No enabled rule matches ${pageAddress(tab.url)}`);
     return;
   }
   let states;
@@ -286,7 +325,15 @@ setInterval(() => {
 $('#teach').addEventListener('click', teach);
 $('#run-now').addEventListener('click', runNow);
 $('#pause').addEventListener('click', setPause);
-$('#repeat').addEventListener('change', (e) => setGlobalRepeat(e.target.value));
+$('#repeat').addEventListener('change', (e) => patchSettings({ repeat: parseRepeat(e.target.value) }));
+$('#matching').addEventListener('change', (e) => patchSettings({ matching: e.target.value }));
+$('#full-view').addEventListener('click', openFullView);
+if (isFullView) {
+  document.body.classList.add('full');
+  chrome.tabs.onUpdated.addListener((tabId, change) => {
+    if (tabId === currentTab?.id && change.url) render();
+  });
+}
 chrome.storage.onChanged.addListener((_changes, area) => {
   if (area === 'local') render();
 });

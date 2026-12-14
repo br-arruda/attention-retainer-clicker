@@ -88,15 +88,18 @@
     return style.visibility !== 'hidden' && style.display !== 'none';
   }
 
-  function score(el, fp) {
+  // "text" trusts the visible label and treats ids and test attributes as hints, for sites
+  // that render the same button with different attributes on different screens.
+  function score(el, fp, matching = 'exact') {
+    const loose = matching === 'text' && fp.textIsStable;
     let points = 0;
     if (fp.id) {
       if (el.id === fp.id) points += 4;
-      else return -1;
+      else if (!loose) return -1;
     }
     for (const [attr, value] of Object.entries(fp.data || {})) {
       if (el.getAttribute(attr) === value) points += 3;
-      else return -1;
+      else if (!loose) return -1;
     }
     if (fp.ariaLabel) {
       if (norm(el.getAttribute('aria-label')) === fp.ariaLabel) points += 3;
@@ -118,12 +121,14 @@
     }
   }
 
-  function findTarget(fp, root = document) {
-    const candidates = [...root.querySelectorAll(fp.tag)].filter((el) => !fp.role || el.getAttribute('role') === fp.role);
+  const candidatesFor = (fp) =>
+    [...document.querySelectorAll(fp.tag)].filter((el) => !fp.role || el.getAttribute('role') === fp.role);
+
+  function findTarget(fp, matching = 'exact') {
     let best = -1;
     let winners = [];
-    for (const el of candidates) {
-      const s = score(el, fp);
+    for (const el of candidatesFor(fp)) {
+      const s = score(el, fp, matching);
       // Visibility forces style computation, so it only runs on elements that already scored.
       if (s < 2 || !isVisible(el)) continue;
       if (s > best) {
@@ -136,6 +141,23 @@
     if (winners.length === 1) return { status: 'found', el: winners[0] };
     if (winners.length > 1) return { status: 'ambiguous' };
     return { status: 'missing' };
+  }
+
+  // Names the first attribute that kept a same-looking button from matching, so a miss can be fixed.
+  function explainMiss(fp, matching = 'exact') {
+    if (!fp.textIsStable) return null;
+    const lookalike = candidatesFor(fp).find((el) => textOf(el) === fp.text && isVisible(el));
+    if (!lookalike) return null;
+    const loose = matching === 'text';
+    const found = (attr) => lookalike.getAttribute(attr);
+    if (fp.ariaLabel && norm(found('aria-label')) !== fp.ariaLabel)
+      return { attr: 'aria-label', found: norm(found('aria-label')), expected: fp.ariaLabel, relaxable: false };
+    if (loose) return null;
+    if (fp.id && lookalike.id !== fp.id) return { attr: 'id', found: lookalike.id, expected: fp.id, relaxable: true };
+    for (const [attr, value] of Object.entries(fp.data || {})) {
+      if (found(attr) !== value) return { attr, found: found(attr) ?? '', expected: value, relaxable: true };
+    }
+    return null;
   }
 
   function isDenied(el) {
@@ -190,11 +212,55 @@
     }
   }
 
+  const looksLikeId = (s) =>
+    /^\d+$/.test(s) || /^[0-9a-f-]{8,}$/i.test(s) || /^[A-Za-z0-9_-]{24,}$/.test(s);
+
+  // Okta app ids look like exk2b0qlgvfhZIU6v697: one per integrated app, so one per GitHub org.
+  const looksLikeOktaId = (s) => looksLikeId(s) || /^(?=.*\d)(?=.*[A-Za-z])[A-Za-z0-9]{16,}$/.test(s);
+
+  const GITHUB_RESERVED = new Set(['settings', 'login', 'sessions', 'notifications', 'marketplace', 'apps', 'search']);
+
+  // The same SSO prompt shows up for every org and repo, so one rule should cover them all.
+  function githubPath(segments) {
+    const [, first, , third] = segments;
+    if (first === 'orgs' && segments.length >= 3) return ['', 'orgs', '*', ...segments.slice(3)];
+    if (third && !GITHUB_RESERVED.has(first)) return ['', '*', '*', third];
+    return segments.map((s) => (looksLikeId(s) ? '*' : s));
+  }
+
+  const SITE_PROFILES = [
+    {
+      host: /(^|\.)okta\.com$/,
+      matching: 'text',
+      path: (segments) => segments.map((s) => (looksLikeOktaId(s) ? '*' : s)),
+    },
+    { host: /(^|\.)github\.com$/, path: githubPath },
+  ];
+
+  function siteProfile(href) {
+    try {
+      const { hostname } = new URL(href);
+      return SITE_PROFILES.find((p) => p.host.test(hostname)) || null;
+    } catch {
+      return null;
+    }
+  }
+
   function defaultPattern(loc) {
-    const segments = loc.pathname
-      .split('/')
-      .map((s) => (/^\d+$/.test(s) || /^[0-9a-f-]{8,}$/i.test(s) || /^[A-Za-z0-9_-]{24,}$/.test(s) ? '*' : s));
-    return `${loc.origin}${segments.join('/')}*`;
+    const segments = loc.pathname.split('/');
+    const profile = siteProfile(loc.href);
+    const path = profile?.path ? profile.path(segments) : segments.map((s) => (looksLikeId(s) ? '*' : s));
+    return `${loc.origin}${path.join('/')}*`;
+  }
+
+  const MATCHING = ['exact', 'text'];
+
+  function defaultMatching(settings, href) {
+    return siteProfile(href)?.matching || settings.matching;
+  }
+
+  function matchingFor(rule, settings, href) {
+    return MATCHING.includes(rule.matching) ? rule.matching : defaultMatching(settings, href);
   }
 
   // Host permissions are match patterns, and match patterns cannot carry a port.
@@ -350,7 +416,7 @@
     };
   }
 
-  const DEFAULT_SETTINGS = { repeat: 60 };
+  const DEFAULT_SETTINGS = { repeat: 60, matching: 'exact' };
 
   async function loadState() {
     const { rules = [], pausedUntil = 0, settings = {} } = await chrome.storage.local.get([
@@ -384,6 +450,9 @@
     clickableAncestor,
     fingerprint,
     findTarget,
+    explainMiss,
+    matchingFor,
+    defaultMatching,
     isDenied,
     isVisible,
     urlMatches,

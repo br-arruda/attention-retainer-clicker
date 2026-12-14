@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Sign in</title></head>
+<body>
+  <div id="widget"></div>
+  <p>Clicked: <span id="clicked">none</span></p>
+  <script>
+    const screen = new URLSearchParams(location.search).get('screen') || 'cancel';
+    const link = document.createElement('a');
+    link.href = '#';
+    link.textContent = 'Back to sign in';
+    link.setAttribute('data-se', screen);
+    link.addEventListener('click', (e) => {
+      e.preventDefault();
+      document.getElementById('clicked').textContent = screen;
+      link.remove();
+    });
+    document.getElementById('widget').append(link);
+  </script>
+</body></html>

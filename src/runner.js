@@ -81,7 +81,7 @@
 
     let target = el;
     if (!ARC.isVisible(target)) {
-      const again = ARC.findTarget(rule.target);
+      const again = ARC.findTarget(rule.target, matchingOf(rule));
       if (again.status !== 'found') {
         ARC.ui.toast(`"${label}" disappeared, nothing clicked`);
         return;
@@ -124,7 +124,7 @@
 
     for (const rule of rulesForThisPage()) {
       const key = `${href}|${rule.id}`;
-      const result = ARC.findTarget(rule.target);
+      const result = ARC.findTarget(rule.target, matchingOf(rule));
 
       // Re-arm only when the button leaves, so one that stays on screen is never clicked twice.
       if (result.status !== 'found') {
@@ -176,6 +176,8 @@
     return rules.filter((rule) => rule.enabled && ARC.urlMatches(rule.urlPattern, href));
   }
 
+  const matchingOf = (rule) => ARC.matchingFor(rule, settings, currentHref());
+
   function isForced(rule) {
     return (forcedUntil.get(rule.id) ?? 0) > Date.now();
   }
@@ -184,10 +186,13 @@
     const href = currentHref();
     return rulesForThisPage().map((rule) => {
       const allowedAt = nextAllowedAt(rule);
+      const matching = matchingOf(rule);
+      const { status } = ARC.findTarget(rule.target, matching);
       return {
         id: rule.id,
         name: rule.name,
-        status: ARC.findTarget(rule.target).status,
+        status,
+        miss: status === 'missing' ? ARC.explainMiss(rule.target, matching) : null,
         alreadyClicked: ARC.clickedWhileVisible.has(`${href}|${rule.id}`),
         usedOncePerPage: !Number.isFinite(allowedAt),
         waitMs: Number.isFinite(allowedAt) ? Math.max(0, allowedAt - Date.now()) : 0,

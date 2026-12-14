@@ -220,6 +220,63 @@ test('"Run rules now" asks before clicking again a button that already ran', asy
   await expect(page.locator('#count')).toHaveText('2', { timeout: 6000 });
 });
 
+test('"Run rules now" says which address matched nothing, and works once the pattern is fixed', async ({ page, sw, context }) => {
+  await page.goto(fixture('sso'));
+  await startTeaching(sw, page);
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await expect(page).toHaveURL(/done\.html/);
+  await patchAllRules(sw, { urlPattern: 'http://127.0.0.1:4173/tests/fixtures/other-org/sso*' });
+
+  await page.goto(fixture('sso'));
+  const popup = await openPopupFor(context, sw, page);
+  await popup.getByRole('button', { name: 'Run rules now' }).click();
+  await expect(popup.locator('#run-hint')).toHaveText('No enabled rule matches http://127.0.0.1:4173/tests/fixtures/sso.html');
+
+  const pattern = popup.locator('.rule input[data-field="urlPattern"]');
+  await pattern.fill('http://127.0.0.1:4173/tests/fixtures/*sso*');
+  await pattern.press('Enter');
+  await expect(popup.locator('.rule.here')).toHaveCount(1);
+  await popup.getByRole('button', { name: 'Run rules now' }).click();
+  await expect(page).toHaveURL(/done\.html/, { timeout: 6000 });
+});
+
+test('a button whose test attribute changes between screens: the popup says why, "text only" clicks it', async ({ page, sw, context }) => {
+  await page.goto(fixture('back', '?screen=cancel'));
+  await startTeaching(sw, page);
+  await page.getByRole('link', { name: 'Back to sign in' }).click();
+  await expect(page.locator('#clicked')).toHaveText('cancel');
+
+  await page.goto(fixture('back', '?screen=go-back'));
+  const popup = await openPopupFor(context, sw, page);
+  await expect(popup.locator('.rule.here .status')).toContainText('data-se="go-back", the rule expects "cancel"');
+  await expect(page.locator('#clicked')).toHaveText('none');
+
+  await popup.locator('.rule.here select[data-field="matching"]').selectOption('text');
+  await expect(page.locator('#clicked')).toHaveText('go-back', { timeout: 6000 });
+  expect((await getRules(sw))[0].matching).toBe('text');
+});
+
+test('full view opens the panel in a tab tied to the page and stays open after running', async ({ page, sw, context }) => {
+  await page.goto(fixture('rerender'));
+  await startTeaching(sw, page);
+  await page.getByRole('button', { name: 'Register time' }).click();
+  await page.goto(fixture('rerender'));
+  await expect(page.locator('#count')).toHaveText('1', { timeout: 6000 });
+  await page.getByRole('button', { name: 'Register time' }).waitFor();
+
+  const tabId = await sw.evaluate(async (url) => (await chrome.tabs.query({})).find((t) => t.url === url).id, page.url());
+  const full = await context.newPage();
+  await full.goto(`chrome-extension://${new URL(sw.url()).host}/src/popup/popup.html?view=full&tab=${tabId}`);
+  await expect(full.locator('body')).toHaveClass(/full/);
+  await expect(full.locator('#full-view')).toBeHidden();
+  await expect(full.locator('.rule.here')).toHaveCount(1);
+
+  await full.getByRole('button', { name: 'Run rules now' }).click();
+  await full.getByRole('button', { name: 'Run again' }).click();
+  await expect(page.locator('#count')).toHaveText('2', { timeout: 6000 });
+  expect(full.isClosed()).toBe(false);
+});
+
 test('popup tells whether the button is on the current page', async ({ page, sw }) => {
   await page.goto(fixture('session'));
   await page.getByRole('button', { name: 'Sign in' }).waitFor();
