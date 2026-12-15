@@ -41,6 +41,16 @@
             <option value="once">once per page load</option>
         </select>
       </label>
+      <label class="field inline wide">Wait before clicking
+        <span><input id="delay" type="number" min="0" max="30" step="1" /> s</span>
+      </label>
+      <div id="delay-apply" class="confirm" hidden>
+        <p id="delay-apply-text"></p>
+        <div class="row">
+          <button id="delay-apply-all" type="button" class="primary">Update all</button>
+          <button id="delay-apply-keep" type="button">Only new rules</button>
+        </div>
+      </div>
       <label class="field inline wide">Recognize a button by
         <select id="matching">
           <option value="exact">text and attributes</option>

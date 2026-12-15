@@ -262,7 +262,7 @@ input.invalid {
   color: var(--warn);
 }
 
-.field.inline.wide + .field.inline.wide {
+.field.inline.wide ~ .field.inline.wide {
   margin-top: 6px;
 }
 

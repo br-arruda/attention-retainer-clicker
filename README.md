@@ -21,7 +21,7 @@ moving instead of waiting for you to remember why that tab is open.
 
 3. On any page matching the rule, the extension watches for the button for as long as the tab is open. Slow
    pages are fine, and so is a modal that pops up hours later, like "Your session has expired" on a dashboard
-   left open. When the button shows up it gets a 2 second countdown and a click. Press **Esc** or **Cancel** to
+   left open. When the button shows up it gets a 3 second countdown and a click. Press **Esc** or **Cancel** to
    stop it. For links, the countdown also shows the destination host, so you can see where you are going.
 
 Rules live in the popup, where you can rename them, edit the URL pattern, change the delay, switch them off,
@@ -69,6 +69,12 @@ look-alike "Select" for another sign-in factor is never picked.
 The global setting **Recognize a button by** defaults to **text and attributes**, Okta defaults to **text only**,
 and each rule can override both with **Match**. When a button with the same text is on the page but an
 attribute keeps it from matching, the status line of the rule names the attribute and the two values.
+
+### Waiting before the click
+
+**Wait before clicking** in the popup sets the countdown for new rules, 3 seconds by default. Each rule keeps its
+own **Delay**. After changing the setting, the popup offers to update every saved rule to the new time as well,
+or to apply it to new rules only.
 
 ### Clicking again
 

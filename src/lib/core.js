@@ -416,7 +416,7 @@
     };
   }
 
-  const DEFAULT_SETTINGS = { repeat: 60, matching: 'exact' };
+  const DEFAULT_SETTINGS = { repeat: 60, matching: 'exact', delay: 3 };
 
   async function loadState() {
     const { rules = [], pausedUntil = 0, settings = {} } = await chrome.storage.local.get([

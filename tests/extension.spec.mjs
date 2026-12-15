@@ -57,7 +57,7 @@ test('waits for a slow page to render the button, and clicks it only once', asyn
   await expect(page.locator('#count')).toHaveText('1');
 
   await page.goto(fixture('punch', '?delay=3000'));
-  await expect(page.locator('#count')).toHaveText('1', { timeout: 10_000 }); // 3s load + 2s countdown
+  await expect(page.locator('#count')).toHaveText('1', { timeout: 10_000 }); // 3s load + 3s countdown
   await expect(toasts(page)).toContainText('Clicked "Register time"');
   await page.waitForTimeout(4000);
   await expect(page.locator('#count')).toHaveText('1');
@@ -275,6 +275,36 @@ test('full view opens the panel in a tab tied to the page and stays open after r
   await full.getByRole('button', { name: 'Run again' }).click();
   await expect(page.locator('#count')).toHaveText('2', { timeout: 6000 });
   expect(full.isClosed()).toBe(false);
+});
+
+test('new rules wait 3 s, and changing the wait offers to update the saved ones', async ({ page, sw, context }) => {
+  await page.goto(fixture('sso'));
+  await startTeaching(sw, page);
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await expect(page).toHaveURL(/done\.html/);
+  expect((await getRules(sw))[0].delaySeconds).toBe(3);
+
+  await page.goto(fixture('rerender'));
+  const popup = await openPopupFor(context, sw, page);
+  const delay = popup.locator('#delay');
+  await expect(delay).toHaveValue('3');
+
+  await delay.fill('5');
+  await delay.press('Enter');
+  await expect(popup.locator('#delay-apply-text')).toHaveText('New rules will wait 5 s. 1 saved rule uses another time. Update them too?');
+  await popup.getByRole('button', { name: 'Only new rules' }).click();
+  await expect(popup.locator('#delay-apply')).toBeHidden();
+  expect((await getRules(sw))[0].delaySeconds).toBe(3);
+
+  await delay.fill('4');
+  await delay.press('Enter');
+  await popup.getByRole('button', { name: 'Update all' }).click();
+  await expect.poll(async () => (await getRules(sw))[0].delaySeconds).toBe(4);
+  await expect(popup.locator('.rule input[data-field="delaySeconds"]')).toHaveValue('4');
+
+  await startTeaching(sw, page);
+  await page.getByRole('button', { name: 'Register time' }).click();
+  await expect.poll(async () => (await getRules(sw)).map((r) => r.delaySeconds).sort()).toEqual([4, 4]);
 });
 
 test('popup tells whether the button is on the current page', async ({ page, sw }) => {

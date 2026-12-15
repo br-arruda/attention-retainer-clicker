@@ -76,7 +76,7 @@
 
   async function fire(rule, el) {
     const label = rule.name || ARC.describe(rule.target);
-    const ok = await ARC.ui.countdown({ label, dest: destinationOf(el), seconds: rule.delaySeconds ?? 2 });
+    const ok = await ARC.ui.countdown({ label, dest: destinationOf(el), seconds: rule.delaySeconds ?? settings.delay });
     if (!ok || ARC.teaching || Date.now() < pausedUntil || !ARC.hasExtensionContext()) return;
 
     let target = el;

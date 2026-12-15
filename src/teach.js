@@ -42,13 +42,14 @@
 
     stop();
     const target = ARC.fingerprint(el);
+    const { settings } = await ARC.loadState();
     const rule = {
       id: crypto.randomUUID(),
       name: ARC.describe(target, document.title),
       origin: ARC.sitePattern(location.href),
       urlPattern: ARC.defaultPattern(location),
       target,
-      delaySeconds: 2,
+      delaySeconds: settings.delay,
       enabled: true,
       createdAt: Date.now(),
       fireCount: 0,

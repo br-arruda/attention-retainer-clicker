@@ -19,6 +19,8 @@ async function patchSettings(patch) {
   await chrome.storage.local.set({ settings: { ...settings, ...patch } });
 }
 
+const clampDelay = (value) => Math.min(30, Math.max(0, Number(value) || 0));
+
 const MATCHING_LABELS = { exact: 'text and attributes', text: 'text only' };
 
 async function activeTab() {
@@ -118,6 +120,7 @@ async function render() {
   const globalRepeat = $('#repeat');
   globalRepeat.value = String(settings.repeat);
   $('#matching').value = settings.matching;
+  $('#delay').value = String(settings.delay);
   $('#full-view').hidden = isFullView || !tab;
   currentTab = tab;
   const here = tab?.url || '';
@@ -160,7 +163,7 @@ async function render() {
       else input.value = rule[field] ?? '';
       input.addEventListener('change', () => {
         let value = input.type === 'checkbox' ? input.checked : input.value;
-        if (input.type === 'number') value = Math.min(30, Math.max(0, Number(value) || 0));
+        if (input.type === 'number') value = clampDelay(value);
         if (field === 'repeat') value = parseRepeat(value);
         if (field === 'urlPattern' && !isValidPattern(value)) {
           input.classList.add('invalid');
@@ -318,6 +321,26 @@ async function runNow() {
   else await forceRun(tab.id, ruleIds);
 }
 
+async function setDefaultDelay(value) {
+  const delay = clampDelay(value);
+  await patchSettings({ delay });
+  const { rules } = await getState();
+  const others = rules.filter((r) => r.delaySeconds !== delay);
+  const panel = $('#delay-apply');
+  panel.hidden = others.length === 0;
+  if (panel.hidden) return;
+  const noun = others.length === 1 ? 'rule uses' : 'rules use';
+  $('#delay-apply-text').textContent = `New rules will wait ${delay} s. ${others.length} saved ${noun} another time. Update them too?`;
+  $('#delay-apply-all').onclick = async () => {
+    panel.hidden = true;
+    const latest = (await getState()).rules;
+    await chrome.storage.local.set({ rules: latest.map((r) => ({ ...r, delaySeconds: delay })) });
+  };
+  $('#delay-apply-keep').onclick = () => {
+    panel.hidden = true;
+  };
+}
+
 setInterval(() => {
   if (liveStatus) diagnose(liveStatus.tabId, liveStatus.entries);
 }, STATUS_REFRESH_MS);
@@ -326,6 +349,7 @@ $('#teach').addEventListener('click', teach);
 $('#run-now').addEventListener('click', runNow);
 $('#pause').addEventListener('click', setPause);
 $('#repeat').addEventListener('change', (e) => patchSettings({ repeat: parseRepeat(e.target.value) }));
+$('#delay').addEventListener('change', (e) => setDefaultDelay(e.target.value));
 $('#matching').addEventListener('change', (e) => patchSettings({ matching: e.target.value }));
 $('#full-view').addEventListener('click', openFullView);
 if (isFullView) {
