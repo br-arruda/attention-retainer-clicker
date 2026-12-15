@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Time clock</title></head>
+<body>
+  <h1>Time clock</h1>
+  <p id="loading">Loading...</p>
+  <div id="app"></div>
+  <p>Registered: <span id="count">0</span></p>
+  <script>
+    const delay = Number(new URLSearchParams(location.search).get('delay') || 3000);
+    setTimeout(() => {
+      document.getElementById('loading').remove();
+      const b = document.createElement('button');
+      b.className = 'punch';
+      b.textContent = 'Register time';
+      b.onclick = () => {
+        const c = document.getElementById('count');
+        c.textContent = String(Number(c.textContent) + 1);
+      };
+      document.getElementById('app').appendChild(b);
+    }, delay);
+  </script>
+</body></html>

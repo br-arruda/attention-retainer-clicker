@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Time clock</title>
+  </head>
+  <body>
+    <h1>Time clock</h1>
+    <div id="app"></div>
+    <p>Registered: <span id="count">0</span></p>
+    <script>
+      const app = document.getElementById('app');
+      const count = document.getElementById('count');
+      function renderButton() {
+        const button = document.createElement('button');
+        button.textContent = 'Register time';
+        button.addEventListener('click', () => {
+          count.textContent = String(Number(count.textContent) + 1);
+          button.remove();
+          setTimeout(renderButton, 300);
+        });
+        app.appendChild(button);
+      }
+      renderButton();
+    </script>
+  </body>
+</html>

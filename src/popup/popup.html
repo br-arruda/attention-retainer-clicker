@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Attention Retainer Clicker</title>
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <header>
+      <h1>Attention Retainer Clicker</h1>
+      <div class="row">
+        <button id="full-view" type="button" class="ghost" title="Open this panel in a tab">Full view</button>
+        <button id="pause" type="button" class="ghost"></button>
+      </div>
+    </header>
+
+    <section class="teach">
+      <button id="teach" type="button" class="primary">Teach a click on this page</button>
+      <p id="teach-hint" class="hint">Then click the button you want me to press next time.</p>
+      <button id="run-now" type="button" class="secondary">Run rules now</button>
+      <div id="run-confirm" class="confirm" hidden>
+        <p>Already ran recently, running again will click these:</p>
+        <ul id="run-recent"></ul>
+        <div class="row">
+          <button id="run-again" type="button" class="primary">Run again</button>
+          <button id="run-cancel" type="button">Cancel</button>
+        </div>
+      </div>
+      <p id="run-hint" class="hint" hidden></p>
+    </section>
+
+    <section>
+      <h2>Settings</h2>
+      <label class="field inline wide">Click a button again
+        <select id="repeat">
+            <option value="0">right away</option>
+            <option value="30">after 30 s</option>
+            <option value="60">after 1 min</option>
+            <option value="300">after 5 min</option>
+            <option value="900">after 15 min</option>
+            <option value="once">once per page load</option>
+        </select>
+      </label>
+      <label class="field inline wide">Wait before clicking
+        <span><input id="delay" type="number" min="0" max="30" step="1" /> s</span>
+      </label>
+      <div id="delay-apply" class="confirm" hidden>
+        <p id="delay-apply-text"></p>
+        <div class="row">
+          <button id="delay-apply-all" type="button" class="primary">Update all</button>
+          <button id="delay-apply-keep" type="button">Only new rules</button>
+        </div>
+      </div>
+      <label class="field inline wide">Recognize a button by
+        <select id="matching">
+          <option value="exact">text and attributes</option>
+          <option value="text">text only</option>
+        </select>
+      </label>
+    </section>
+
+    <section>
+      <h2>Rules</h2>
+      <p id="empty" class="hint" hidden>No rules yet. Open a page with an annoying button and teach me.</p>
+      <ul id="rules"></ul>
+    </section>
+
+    <template id="rule-tpl">
+      <li class="rule">
+        <div class="row">
+          <label class="switch" title="Enabled"><input type="checkbox" data-field="enabled" /></label>
+          <input type="text" data-field="name" class="name" aria-label="Rule name" />
+          <button type="button" data-action="delete" class="ghost danger" title="Forget this rule">✕</button>
+        </div>
+        <label class="field">URL pattern (* = anything, {a,b} = either, re: for regex)
+          <input type="text" data-field="urlPattern" spellcheck="false" />
+        </label>
+        <div class="row small">
+          <label class="field inline">Delay
+            <input type="number" min="0" max="30" step="1" data-field="delaySeconds" /> s
+          </label>
+          <label class="field inline">Again
+            <select data-field="repeat">
+              <option value="global" data-global-label>global</option>
+              <option value="0">right away</option>
+              <option value="30">after 30 s</option>
+              <option value="60">after 1 min</option>
+              <option value="300">after 5 min</option>
+              <option value="900">after 15 min</option>
+              <option value="once">once per page load</option>
+            </select>
+          </label>
+          <label class="field inline">Match
+            <select data-field="matching">
+              <option value="default" data-default-matching-label>default</option>
+              <option value="exact">text and attributes</option>
+              <option value="text">text only</option>
+            </select>
+          </label>
+        </div>
+        <p class="stats"></p>
+        <p class="duplicate-note" hidden>
+          <span></span>
+          <button type="button" data-action="delete-duplicate" class="warn">Delete this one</button>
+        </p>
+        <p class="status" hidden></p>
+        <button type="button" data-action="grant" class="warn" hidden>Grant access to this site</button>
+      </li>
+    </template>
+
+    <script src="../lib/core.js"></script>
+    <script src="popup.js" type="module"></script>
+  </body>
+</html>

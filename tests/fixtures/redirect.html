@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Redirect Notice</title></head>
+<body>
+  <div class="notice">
+    <h2>Redirect Notice</h2>
+    <p>The page you were on is trying to send you to <a id="target"></a>.</p>
+    <p>If you do not want to visit that page, you can <a href="javascript:history.back()">return to the previous page</a>.</p>
+  </div>
+  <script>
+    const q = new URLSearchParams(location.search).get('q');
+    const a = document.getElementById('target');
+    a.href = q; a.textContent = q;
+    a.removeAttribute('id');
+  </script>
+</body></html>
